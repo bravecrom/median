@@ -132,6 +132,9 @@ main { max-width: 1340px; margin: 0 auto; padding: 14px 16px 30px; }
 .card .nm { font-weight: 800; font-size: 14.5px; line-height: 1.25; }
 .card .term { font-size: 10.5px; color: var(--cc); font-weight: 800; letter-spacing: 0.02em; text-transform: uppercase; }
 .card .tx { font-size: 11.5px; color: #b9c2d3; line-height: 1.4; flex: 1; }
+/* 카드·참모 효과의 수치 강조 */
+b.n { color: var(--text); font-weight: 800; }
+.card .tx b.n { color: var(--gold); }
 .card .pv { font-size: 11.5px; font-weight: 700; min-height: 16px; padding-top: 4px; border-top: 1px dashed rgba(255, 255, 255, 0.1); }
 .card .key { position: absolute; bottom: 7px; right: 8px; font-size: 10.5px; color: var(--muted); border: 1px solid var(--line2); border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; line-height: 15px; background: #0f141d; }
 .endbtn { flex: none; width: 132px; min-height: 132px; border-radius: 50%; border: 3px solid #0b0f17; background: radial-gradient(circle at 35% 25%, #8cc2ff, var(--p) 45%, #1f5fb8); color: #fff; font-weight: 900; font-size: 16px; cursor: pointer; padding: 10px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; line-height: 1.2;
@@ -607,24 +610,34 @@ var GM = (function (E) {
   /* 조사 자동 선택: j('한도윤', '이') → '한도윤이', j('서민재', '이') → '서민재가'. 숫자·%도 읽는 소리로 판단한다 */
   var DIGIT_JONG = { '0': 21, '1': 8, '3': 16, '6': 1, '7': 8, '8': 8 };
   function j(w, p) {
+    if (w === '나' && p === '이') return '내가';
     var s = String(w), ch = s.charAt(s.length - 1), code = ch.charCodeAt(0), jong = 0;
     if (code >= 0xAC00 && code <= 0xD7A3) jong = (code - 0xAC00) % 28;
     else if (DIGIT_JONG[ch]) jong = DIGIT_JONG[ch];
     var has = jong > 0;
     var t = { '이': has ? '이' : '가', '을': has ? '을' : '를', '은': has ? '은' : '는', '과': has ? '과' : '와',
-      '으로': has && jong !== 8 ? '으로' : '로', '이었다': has ? '이었다' : '였다', '이다': has ? '이다' : '다', '이라': has ? '이라' : '라', '의': '의' }[p];
+      '으로': has && jong !== 8 ? '으로' : '로', '이었다': has ? '이었다' : '였다', '이었습니다': has ? '이었습니다' : '였습니다', '이다': has ? '이다' : '다', '이라': has ? '이라' : '라', '의': '의' }[p];
     return s + (t == null ? p : t);
   }
   G.j = j;
+  /* 화면에 부르는 이름: 플레이어는 '나', 다른 후보는 '○○ 후보' */
+  function who(c) { return c.id === 'P' ? '나' : c.name + ' 후보'; }
+  G.who = who;
+  /* 0~1 척도의 내부 값(신뢰도·호감도·투표 의지·정보)을 100배 한 점수로 보여 준다: 0.025 → '+2.5' */
+  function pt(x, sign) {
+    var v = Math.round(x * 1000) / 10, s = Math.abs(v) % 1 ? Math.abs(v).toFixed(1) : String(Math.abs(v));
+    return (v < 0 ? '−' : sign && v > 0 ? '+' : '') + s;
+  }
+  G.pt = pt;
 
   /* ---------- 캐릭터 ---------- */
   G.CHARS = [
     { id: 'welfare', name: '복지 개혁가', ideal: 0.40, color: '#2a78d6', perk: 'labor_ties', card: 'door',
-      blurb: '높은 세율과 두터운 보조금을 지지한다. 가난한 유권자는 당신 편이지만 투표장에 잘 나오지 않는다.' },
+      blurb: '높은 세율과 두터운 보조금을 내세웁니다. 저소득층은 내 편이지만 투표장에 잘 나오지 않습니다.' },
     { id: 'center', name: '실용 중도', ideal: 0.26, color: '#2a78d6', perk: 'spin', card: 'flip',
-      blurb: '중위투표자 근처에서 출발한다. 이기기는 쉽지만 양쪽에서 제3후보가 치고 들어온다.' },
+      blurb: '중위투표자 가까이에서 출발합니다. 이기기는 쉽지만, 양쪽 끝에서 제3후보가 치고 들어옵니다.' },
     { id: 'small', name: '작은 정부', ideal: 0.14, color: '#2a78d6', perk: 'fundraiser', card: 'poll',
-      blurb: '세금은 낮을수록 좋다고 믿는다. 부유한 유권자는 투표율이 높지만 그 표만으로는 과반에 못 미친다.' }
+      blurb: '세금은 낮을수록 좋다고 믿습니다. 고소득층은 투표율이 높지만, 그 표만으로는 과반이 되지 않습니다.' }
   ];
   G.OFFICES = [
     { name: '메디아 시장', B: 8 },
@@ -639,9 +652,9 @@ var GM = (function (E) {
     { id: 'R', name: '주권', party: '자유시장당', ideal: 0.00, color: '#8a6d1f' }
   ];
   G.RULES = {
-    plurality: { name: '단순다수제', short: '다수제', text: '가장 많이 득표한 후보가 당선된다. 당선 가능성이 낮은 후보를 찍는 표는 사표가 되기 쉽다.' },
-    runoff: { name: '결선투표제', short: '결선', text: '1차에서 과반이 없으면 상위 두 후보가 결선에서 다시 맞붙는다.' },
-    approval: { name: '승인투표제', short: '승인', text: '유권자는 마음에 드는 후보 모두에게 표(승인)를 줄 수 있다. 보통은 후보들의 평균보다 나은 후보를 모두 승인하고, 일부는 한 명만 승인한다. 승인을 가장 많이 받은 후보가 당선된다.' }
+    plurality: { name: '단순다수제', short: '다수제', text: '가장 많이 득표한 후보가 당선됩니다. 당선 가능성이 낮은 후보에게 던진 표는 사표가 되기 쉽습니다.' },
+    runoff: { name: '결선투표제', short: '결선', text: '1차 투표에서 과반 득표자가 없으면 상위 두 후보가 결선에서 다시 맞붙습니다.' },
+    approval: { name: '승인투표제', short: '승인', text: '유권자는 마음에 드는 후보 모두에게 표(승인)를 줄 수 있습니다. 대개 후보들의 평균보다 나은 후보를 모두 승인하고, 일부는 한 명만 승인합니다. 승인을 가장 많이 받은 후보가 당선됩니다.' }
   };
 
   /* ---------- 카드 ---------- */
@@ -654,66 +667,66 @@ var GM = (function (E) {
     return best;
   }
   G.CARDS = {
-    down: { name: '감세 공약', e: 1, m: 0, term: '공약', text: '공약 세율 −3%p. 신념에서 멀어지면 신뢰도가 떨어진다.', play: function (run) { E.move(P(run), -0.03, flex(run)); return '공약 세율을 3%p 낮췄다.'; } },
-    up: { name: '증세 공약', e: 1, m: 0, term: '공약', text: '공약 세율 +3%p. 신념에서 멀어지면 신뢰도가 떨어진다.', play: function (run) { E.move(P(run), 0.03, flex(run)); return '공약 세율을 3%p 올렸다.'; } },
-    speech: { name: '소신 연설', e: 1, m: 0, term: '신뢰', text: '공약을 신념 쪽으로 2%p 되돌리고, 신뢰도 +0.12.', play: function (run) {
-      var c = P(run), d = c.ideal - c.platform; c.platform += Math.abs(d) < 0.02 ? d : 0.02 * Math.sign(d); c.cred = clamp(c.cred + 0.12, 0, 1); return '소신을 밝혔다. 유권자가 공약을 더 믿게 됐다.'; } },
-    rally: { name: '지지층 집회', e: 1, m: 0, term: '투표 의지(D)', text: '지지자의 투표 의지(D)를 높인다. 거듭할수록 효과가 준다.', play: function (run) {
-      var k = run.cnt.rally = (run.cnt.rally || 0) + 1, g = 0.05 / (1 + 0.3 * (k - 1)) * (run.perks.indexOf('organizer') >= 0 ? 1.5 : 1); P(run).mob += g; return '집회를 열었다. 지지자의 투표 의지 +' + g.toFixed(3) + '.'; } },
-    access: { name: '저소득층 투표 지원', e: 1, m: 0, term: '투표 비용(C)', text: '임금이 중위보다 낮은 유권자의 투표 비용(C)을 낮춘다. 그들이 누구를 지지하든 효과는 같다.', play: function (run) { run.st.cutLow += 0.08; tc(run); return '투표소 셔틀과 사전투표 안내로 저소득층의 투표 비용을 낮췄다.'; } },
-    ad: { name: 'TV 광고', e: 1, m: 3, term: '호감', text: '호감도(정책과 무관한 매력)를 높인다. 광고를 거듭할수록 효과가 준다.', play: function (run) { var g = E.adGain(run.cnt.ad = (run.cnt.ad || 0)); run.cnt.ad++; P(run).val += g; return 'TV 광고를 내보냈다. 호감도 +' + g.toFixed(3) + '.'; } },
-    debate: { name: '정책 토론회', e: 1, m: 0, term: '정보', text: '정보 수준 +0.15. 실제 투표자의 중위에 가장 가까운 후보가 호감도 +0.015를 얻는다.', play: function (run) {
+    down: { name: '감세 공약', e: 1, m: 0, term: '공약', text: '공약 세율을 3%p 낮춥니다. 신념에서 멀어질수록 신뢰도가 떨어집니다.', play: function (run) { E.move(P(run), -0.03, flex(run)); return '공약 세율을 3%p 낮췄습니다.'; } },
+    up: { name: '증세 공약', e: 1, m: 0, term: '공약', text: '공약 세율을 3%p 올립니다. 신념에서 멀어질수록 신뢰도가 떨어집니다.', play: function (run) { E.move(P(run), 0.03, flex(run)); return '공약 세율을 3%p 올렸습니다.'; } },
+    speech: { name: '소신 연설', e: 1, m: 0, term: '신뢰', text: '공약을 신념 쪽으로 2%p 되돌리고 신뢰도를 12 올립니다.', play: function (run) {
+      var c = P(run), d = c.ideal - c.platform; c.platform += Math.abs(d) < 0.02 ? d : 0.02 * Math.sign(d); c.cred = clamp(c.cred + 0.12, 0, 1); return '소신을 밝혔습니다. 유권자가 공약을 더 믿게 됐습니다.'; } },
+    rally: { name: '지지층 집회', e: 1, m: 0, term: '투표 의지(D)', text: '지지자의 투표 의지(D)를 5 올립니다. 쓸수록 효과가 줄어듭니다.', play: function (run) {
+      var k = run.cnt.rally = (run.cnt.rally || 0) + 1, g = 0.05 / (1 + 0.3 * (k - 1)) * (run.perks.indexOf('organizer') >= 0 ? 1.5 : 1); P(run).mob += g; return '집회를 열었습니다. 지지자의 투표 의지 ' + pt(g, 1) + '.'; } },
+    access: { name: '저소득층 투표 지원', e: 1, m: 0, term: '투표 비용(C)', text: '임금이 중위보다 낮은 유권자의 투표 비용(C)을 낮춥니다. 누구를 지지하는 유권자든 똑같이 효과를 봅니다.', play: function (run) { run.st.cutLow += 0.08; tc(run); return '투표소 셔틀을 돌리고 사전투표를 안내해 저소득층의 투표 비용을 낮췄습니다.'; } },
+    ad: { name: 'TV 광고', e: 1, m: 3, term: '호감', text: '호감도(정책과 무관한 인기)를 3.5 올립니다. 쓸수록 효과가 줄어듭니다.', play: function (run) { var g = E.adGain(run.cnt.ad = (run.cnt.ad || 0)); run.cnt.ad++; P(run).val += g; return 'TV 광고를 내보냈습니다. 호감도 ' + pt(g, 1) + '.'; } },
+    debate: { name: '정책 토론회', e: 1, m: 0, term: '정보', text: '정보 수준을 15 올립니다. 실제 투표자의 중위에 가장 가까운 후보가 호감도를 1.5 얻습니다.', play: function (run) {
       run.st.info = clamp(run.st.info + 0.15, 0, 1);
       var med = E.evaluate(run.st).effMedian, best = null;
       E.active(run.st).forEach(function (c) { if (!best || Math.abs(E.perceived(c) - med) < Math.abs(E.perceived(best) - med)) best = c; });
       best.val += 0.015 + (run.perks.indexOf('coach') >= 0 && best.id === 'P' ? 0.01 : 0);
-      return '토론회가 열렸다. 유권자가 정책 차이를 더 잘 알게 됐다. 중위에 가장 가까운 ' + j(best.name, '이') + ' 점수를 땄다.'; } },
-    dinner: { name: '후원 만찬', e: 1, m: 0, term: '자금', text: '자금 +3.', play: function (run) { run.money += 3; return '후원 만찬으로 자금 3을 모았다.'; } },
-    door: { name: '풀뿌리 방문', e: 2, m: 0, term: '투표 의지(D)', text: '집집마다 찾아가 지지자의 투표 의지(D)를 크게 높인다.', play: function (run) {
-      var k = run.cnt.door = (run.cnt.door || 0) + 1, g = 0.10 / (1 + 0.3 * (k - 1)) * (run.perks.indexOf('organizer') >= 0 ? 1.5 : 1); P(run).mob += g; return '자원봉사자가 골목을 돌았다. 지지자의 투표 의지 +' + g.toFixed(3) + '.'; } },
-    flip: { name: '과감한 전환', e: 1, m: 0, term: '공약', text: '공약을 실제 투표자의 중위 쪽으로 최대 6%p 옮긴다. 신뢰도가 크게 떨어진다.', play: function (run) {
+      return '토론회가 열렸습니다. 유권자가 후보 간 정책 차이를 더 잘 알게 됐습니다. 중위에 가장 가까운 ' + j(who(best), '이') + ' 점수를 땄습니다.'; } },
+    dinner: { name: '후원 만찬', e: 1, m: 0, term: '자금', text: '자금을 3 얻습니다.', play: function (run) { run.money += 3; return '후원 만찬에서 자금 3을 모았습니다.'; } },
+    door: { name: '풀뿌리 방문', e: 2, m: 0, term: '투표 의지(D)', text: '집집마다 찾아가 지지자의 투표 의지(D)를 10 올립니다. 쓸수록 효과가 줄어듭니다.', play: function (run) {
+      var k = run.cnt.door = (run.cnt.door || 0) + 1, g = 0.10 / (1 + 0.3 * (k - 1)) * (run.perks.indexOf('organizer') >= 0 ? 1.5 : 1); P(run).mob += g; return '자원봉사자들이 골목을 돌았습니다. 지지자의 투표 의지 ' + pt(g, 1) + '.'; } },
+    flip: { name: '과감한 전환', e: 1, m: 0, term: '공약', text: '공약을 실제 투표자의 중위 쪽으로 최대 6%p 옮깁니다. 신뢰도가 크게 떨어집니다.', play: function (run) {
       var c = P(run), med = E.evaluate(run.st).effMedian, d = clamp(med - c.platform, -0.06, 0.06);
-      E.move(c, d, flex(run)); c.cred = clamp(c.cred - 0.06, 0.25, 1); return '중위투표자 쪽으로 공약을 크게 옮겼다.'; } },
-    poll: { name: '정밀 여론조사', e: 0, m: 1, term: '정보', text: '이번 주 여론을 오차 없이 확인하고, 지도에 실제 투표자의 중위를 표시한다.', play: function (run) { run.exactPoll = true; run.st.poll = E.poll(run.st, run.rng, 0).shares; run.pollView = E.poll(run.st, run.rng, 0); return '정밀 여론조사를 실시했다.'; } },
-    negative: { name: '네거티브 광고', e: 1, m: 2, term: '호감', text: '가장 강한 경쟁자의 호감도 −0.04. 모두의 투표 의지가 조금 꺾이고, 30% 확률로 역풍을 맞는다.', play: function (run) {
-      var r = strongestRival(run); if (!r) return '공격할 상대가 없다.';
+      E.move(c, d, flex(run)); c.cred = clamp(c.cred - 0.06, 0.25, 1); return '중위투표자 쪽으로 공약을 크게 옮겼습니다.'; } },
+    poll: { name: '정밀 여론조사', e: 0, m: 1, term: '정보', text: '이번 주 여론을 오차 없이 확인하고, 지도에 실제 투표자의 중위를 표시합니다.', play: function (run) { run.exactPoll = true; run.st.poll = E.poll(run.st, run.rng, 0).shares; run.pollView = E.poll(run.st, run.rng, 0); return '정밀 여론조사를 실시했습니다.'; } },
+    negative: { name: '네거티브 광고', e: 1, m: 2, term: '호감', text: '가장 강한 경쟁자의 호감도를 4 깎습니다. 모든 유권자의 투표 의무감이 2 꺾이고, 30% 확률로 역풍을 맞습니다.', play: function (run) {
+      var r = strongestRival(run); if (!r) return '공격할 상대가 없습니다.';
       r.val -= 0.04; run.st.dutyAll -= 0.02; var back = run.rng() < 0.3; if (back) P(run).val -= 0.02;
-      return j(r.name, '을') + ' 공격했다.' + (back ? ' 역풍이 불어 당신도 호감도를 잃었다.' : ''); } },
-    unity: { name: '단일화 협상', e: 1, m: 0, term: '위임', text: '공약을 제3후보 쪽으로 3%p 옮겨 주는 대신 사퇴를 제안한다. 상대가 사퇴하는 편이 낫다고 판단하면 받아들인다.', play: function (run) {
+      return j(who(r), '을') + ' 공격했습니다.' + (back ? ' 역풍이 불어 내 호감도도 ' + pt(0.02) + ' 떨어졌습니다.' : ''); } },
+    unity: { name: '단일화 협상', e: 1, m: 0, term: '위임', text: '공약을 제3후보 쪽으로 3%p 옮겨 주는 대신 사퇴를 제안합니다. 상대는 사퇴하는 편이 낫다고 판단할 때만 받아들입니다.', play: function (run) {
       var cs = E.active(run.st).filter(function (c) { return c.kind === 'citizen'; });
-      if (!cs.length) return '협상할 제3후보가 없다.';
+      if (!cs.length) return '협상할 제3후보가 없습니다.';
       var t = cs[0], me = P(run), save = { p: me.platform, cr: me.cred };
       E.move(me, clamp(t.ideal - me.platform, -0.03, 0.03), flex(run));
       var stay = E.citizenPayoff(run.st, t, true).pay, drop = E.citizenPayoff(run.st, t, false).pay;
-      if (drop >= stay - 0.01) { t.active = false; t.dropped = true; run.flags.delegation = true; return j(t.name, '이') + ' 사퇴하고 당신을 지지했다. 약속대로 공약을 그쪽으로 옮겼다.'; }
-      me.platform = save.p; me.cred = save.cr; return j(t.name, '은') + ' 완주하는 편이 낫다고 판단해 거절했다.'; } },
-    pledge: { name: '공약 각서', e: 1, m: 0, term: '신뢰', text: '신뢰도를 1로 올린다. 대신 당선되면 공약을 지켜야 한다(어기면 −15점).', play: function (run) { P(run).cred = 1; run.binding = true; return '공약 각서에 서명했다. 이제 유권자는 공약을 그대로 믿는다.'; } },
-    highgotv: { name: '중산층 투표 독려', e: 1, m: 0, term: '투표 비용(C)', text: '임금이 중위 이상인 유권자의 투표 비용(C)을 낮춘다.', play: function (run) { run.st.cutHigh += 0.08; tc(run); return '직장인 투표 시간 보장 캠페인을 벌였다.'; } },
-    bullet: { name: '한 표만 운동', e: 1, m: 0, term: '승인', text: '승인투표에서는 지지자에게 당신 한 명만 승인해 달라고 호소한다(총알 투표 +25%p). 다른 규칙에서는 작은 집회가 된다.', play: function (run) {
-      if (run.st.rule === 'approval') { P(run).bullet = Math.min(0.5, (P(run).bullet || 0) + 0.25); run.cnt.bullet = (run.cnt.bullet || 0) + 1; return '지지자에게 "차선 후보는 승인하지 마세요"라고 호소했다. 지지자 중 총알 투표 비율 +25%p.'; }
-      P(run).mob += 0.025; return '작은 집회를 열었다. 지지자의 투표 의지 +0.025.'; } },
-    youth: { name: '청년 투표 캠페인', e: 1, m: 0, term: '투표 의무감(D)', text: '임금이 중위보다 낮은 유권자의 투표 의무감(D) +0.04.', play: function (run) { run.st.dutyLow += 0.04; tc(run); return '청년·저소득층 투표 캠페인을 벌였다.'; } },
-    interview: { name: '언론 인터뷰', e: 1, m: 0, term: '호감', text: '호감도 +0.02, 정보 +0.05.', play: function (run) { P(run).val += 0.02 + (run.perks.indexOf('coach') >= 0 ? 0.01 : 0); run.st.info = clamp(run.st.info + 0.05, 0, 1); return '인터뷰 반응이 좋았다.'; } },
-    smallfund: { name: '소액 후원 캠페인', e: 1, m: 0, term: '자금', text: '자금 +2, 지지자의 투표 의지 +0.02.', play: function (run) { run.money += 2; P(run).mob += 0.02; return '소액 후원이 몰렸다.'; } },
-    townhall: { name: '타운홀 미팅', e: 1, m: 0, term: '정보', text: '정보 +0.10, 지지자의 투표 의지 +0.03.', play: function (run) { run.st.info = clamp(run.st.info + 0.1, 0, 1); P(run).mob += 0.03; return '타운홀 미팅에서 시민들의 질문에 답했다.'; } },
-    hedge: { name: '모호한 화법', e: 1, m: 0, term: '정보', text: '신뢰도 +0.06, 정보 −0.10. 정책을 흐리면 공격은 덜 받지만, 유권자가 후보 간 차이를 덜 느껴 투표율이 떨어진다.', play: function (run) { P(run).cred = clamp(P(run).cred + 0.06, 0, 1); run.st.info = clamp(run.st.info - 0.1, 0, 1); return '애매하게 답했다. 공격받을 거리는 줄었지만 유권자는 헷갈려한다.'; } }
+      if (drop >= stay - 0.01) { t.active = false; t.dropped = true; run.flags.delegation = true; return j(who(t), '이') + ' 사퇴하고 나를 지지했습니다. 약속대로 공약을 그쪽으로 옮겼습니다.'; }
+      me.platform = save.p; me.cred = save.cr; return j(who(t), '은') + ' 끝까지 완주하는 편이 낫다고 보고 제안을 거절했습니다.'; } },
+    pledge: { name: '공약 각서', e: 1, m: 0, term: '신뢰', text: '신뢰도를 100으로 올립니다. 대신 당선되면 공약을 지켜야 합니다(어기면 −15점).', play: function (run) { P(run).cred = 1; run.binding = true; return '공약 각서에 서명했습니다. 이제 유권자는 공약을 그대로 믿습니다.'; } },
+    highgotv: { name: '중산층 투표 독려', e: 1, m: 0, term: '투표 비용(C)', text: '임금이 중위 이상인 유권자의 투표 비용(C)을 낮춥니다.', play: function (run) { run.st.cutHigh += 0.08; tc(run); return '직장인 투표 시간 보장 캠페인을 벌였습니다.'; } },
+    bullet: { name: '한 표만 운동', e: 1, m: 0, term: '승인', text: '승인투표에서 지지자에게 나만 승인해 달라고 호소합니다(총알 투표 +25%p). 다른 규칙에서는 작은 집회가 됩니다.', play: function (run) {
+      if (run.st.rule === 'approval') { P(run).bullet = Math.min(0.5, (P(run).bullet || 0) + 0.25); run.cnt.bullet = (run.cnt.bullet || 0) + 1; return '지지자들에게 "차선 후보는 승인하지 말아 주십시오"라고 호소했습니다. 지지자의 총알 투표 비율 +25%p.'; }
+      P(run).mob += 0.025; return '작은 집회를 열었습니다. 지지자의 투표 의지 +2.5.'; } },
+    youth: { name: '청년 투표 캠페인', e: 1, m: 0, term: '투표 의무감(D)', text: '임금이 중위보다 낮은 유권자의 투표 의무감(D)을 4 올립니다.', play: function (run) { run.st.dutyLow += 0.04; tc(run); return '청년·저소득층 투표 캠페인을 벌였습니다.'; } },
+    interview: { name: '언론 인터뷰', e: 1, m: 0, term: '호감', text: '호감도를 2, 정보 수준을 5 올립니다.', play: function (run) { P(run).val += 0.02 + (run.perks.indexOf('coach') >= 0 ? 0.01 : 0); run.st.info = clamp(run.st.info + 0.05, 0, 1); return '인터뷰 반응이 좋았습니다.'; } },
+    smallfund: { name: '소액 후원 캠페인', e: 1, m: 0, term: '자금', text: '자금을 2 얻고, 지지자의 투표 의지를 2 올립니다.', play: function (run) { run.money += 2; P(run).mob += 0.02; return '소액 후원이 몰려들었습니다.'; } },
+    townhall: { name: '타운홀 미팅', e: 1, m: 0, term: '정보', text: '정보 수준을 10, 지지자의 투표 의지를 3 올립니다.', play: function (run) { run.st.info = clamp(run.st.info + 0.1, 0, 1); P(run).mob += 0.03; return '타운홀 미팅에서 시민들의 질문에 답했습니다.'; } },
+    hedge: { name: '모호한 화법', e: 1, m: 0, term: '정보', text: '신뢰도를 6 올리고 정보 수준을 10 낮춥니다. 정책을 흐리면 공격은 덜 받지만, 유권자가 후보 간 차이를 덜 느껴 투표율이 떨어집니다.', play: function (run) { P(run).cred = clamp(P(run).cred + 0.06, 0, 1); run.st.info = clamp(run.st.info - 0.1, 0, 1); return '두루뭉술하게 답했습니다. 공격받을 빌미는 줄었지만 유권자는 헷갈려합니다.'; } }
   };
   G.START_DECK = ['down', 'down', 'up', 'up', 'speech', 'rally', 'rally', 'access', 'ad', 'ad', 'debate', 'dinner', 'bullet'];
   G.DRAFT_CARDS = ['poll', 'negative', 'unity', 'pledge', 'highgotv', 'youth', 'door', 'interview', 'flip', 'smallfund', 'townhall', 'hedge'];
 
   /* ---------- 참모 ---------- */
   G.PERKS = {
-    analyst: { name: '데이터 분석가', text: '여론조사 오차가 1/3로 줄고, 지도에 실제 투표자의 중위가 늘 표시된다.' },
-    organizer: { name: '조직가', text: '지지층 집회와 풀뿌리 방문의 효과 +50%.' },
-    fundraiser: { name: '후원회장', text: '매주 자금 +1.' },
-    spin: { name: '공보 비서', text: '공약을 옮길 때 잃는 신뢰도 −40%.' },
-    lobbyist: { name: '로비 브로커', text: '로비 단체와 거래할 때마다 자금 +2.' },
-    coach: { name: '토론 코치', text: '토론회와 인터뷰에서 호감도를 +0.01 더 얻는다.' },
-    lawyer: { name: '선거법 전문가', text: '선거제도 개혁 국민투표에서 찬성 쪽 투표율 약 +10%p.' },
-    crisis: { name: '위기관리 비서', text: '당신을 겨냥한 악재의 피해가 절반으로 준다.' },
-    grass: { name: '풀뿌리 연대', text: '매 선거를 지지자의 투표 의지 +0.04인 상태로 시작한다.' },
-    staff: { name: '참모진 확대', text: '매주 카드를 한 장 더 받는다.' },
-    labor_ties: { name: '노동 연맹 인맥', text: '노동 연맹과 거래할 때마다 자금 +2.' }
+    analyst: { name: '데이터 분석가', text: '여론조사 오차가 3분의 1로 줄고, 지도에 실제 투표자의 중위가 항상 표시됩니다.' },
+    organizer: { name: '조직가', text: '지지층 집회와 풀뿌리 방문의 효과가 50% 커집니다.' },
+    fundraiser: { name: '후원회장', text: '매주 자금을 1 더 얻습니다.' },
+    spin: { name: '공보 비서', text: '공약을 옮길 때 잃는 신뢰도가 40% 줄어듭니다.' },
+    lobbyist: { name: '로비 브로커', text: '로비 단체와 거래할 때마다 자금을 2 더 받습니다.' },
+    coach: { name: '토론 코치', text: '토론회와 인터뷰에서 호감도를 1 더 얻습니다.' },
+    lawyer: { name: '선거법 전문가', text: '선거제도 개혁 국민투표에서 찬성 쪽 투표율이 약 10%p 오릅니다.' },
+    crisis: { name: '위기관리 비서', text: '내 캠프를 겨냥한 악재의 피해가 절반으로 줄어듭니다.' },
+    grass: { name: '풀뿌리 연대', text: '매 선거를 지지자의 투표 의지 +4인 상태로 시작합니다.' },
+    staff: { name: '참모진 확대', text: '매주 카드를 한 장 더 받습니다.' },
+    labor_ties: { name: '노동 연맹 인맥', text: '노동 연맹과 거래할 때마다 자금을 2 더 받습니다.' }
   };
 
   /* ---------- 도감 ---------- */
@@ -769,12 +782,12 @@ var GM = (function (E) {
     return run;
   };
   G.SHOCKS = [
-    { id: 'automation', name: '자동화 충격', text: '고숙련 일자리는 늘고 중간 일자리는 줄었다. 임금 불평등이 커졌다.', apply: function (e) { e.sig += 0.08; } },
-    { id: 'middle', name: '중산층 확대', text: '임금 격차가 줄었다.', apply: function (e) { e.sig = Math.max(0.35, e.sig - 0.08); } },
-    { id: 'aging', name: '고령화', text: '은퇴자가 늘어 평균 임금이 낮아지고 격차는 조금 커졌다.', apply: function (e) { e.med *= 0.95; e.sig += 0.03; } },
-    { id: 'education', name: '교육 투자의 결실', text: '저임금층의 기술이 늘어 격차가 줄었다.', apply: function (e) { e.sig = Math.max(0.35, e.sig - 0.05); } },
-    { id: 'boom', name: '생산성 향상', text: '모두의 임금이 12% 올랐다.', apply: function (e) { e.med *= 1.12; } },
-    { id: 'recession', name: '경기 침체', text: '임금이 10% 떨어지고 일자리를 잃는 사람이 늘었다.', apply: function (e) { e.med *= 0.9; } }
+    { id: 'automation', name: '자동화 충격', text: '고숙련 일자리는 늘고 중간 일자리는 줄었습니다. 임금 불평등이 커졌습니다.', apply: function (e) { e.sig += 0.08; } },
+    { id: 'middle', name: '중산층 확대', text: '임금 격차가 줄었습니다.', apply: function (e) { e.sig = Math.max(0.35, e.sig - 0.08); } },
+    { id: 'aging', name: '고령화', text: '은퇴자가 늘어 평균 임금은 낮아지고 격차는 조금 커졌습니다.', apply: function (e) { e.med *= 0.95; e.sig += 0.03; } },
+    { id: 'education', name: '교육 투자의 결실', text: '저임금층의 숙련도가 높아져 격차가 줄었습니다.', apply: function (e) { e.sig = Math.max(0.35, e.sig - 0.05); } },
+    { id: 'boom', name: '생산성 향상', text: '모든 사람의 임금이 12% 올랐습니다.', apply: function (e) { e.med *= 1.12; } },
+    { id: 'recession', name: '경기 침체', text: '임금이 10% 떨어지고 일자리를 잃는 사람이 늘었습니다.', apply: function (e) { e.med *= 0.9; } }
   ];
   G.startElection = function (run) {
     var r = run.rng, i = run.idx, rule = run.ruleOverride || run.rules[i];
@@ -787,7 +800,7 @@ var GM = (function (E) {
       shock.sigUp = run.econ.sig > before;
     }
     var ec = E.makeEconomy(run.econ.med, run.econ.sig), vt = E.makeVoters(ec, 7 + i);
-    var me = { id: 'P', name: '당신', party: run.char.name, kind: 'player', color: '#2a78d6', ideal: run.ideal, platform: run.platform, cred: run.credBase,
+    var me = { id: 'P', name: '나', party: run.char.name, kind: 'player', color: '#2a78d6', ideal: run.ideal, platform: run.platform, cred: run.credBase,
       val: run.valBase, mob: run.org + (run.perks.indexOf('grass') >= 0 ? 0.04 : 0), active: true };
     var rv = G.RIVALS[i], rivalIdeal = run.ideal >= 0.2 ? 0.10 : 0.42;
     var rival = { id: 'D', name: rv.name, party: rv.party, kind: 'downs', color: '#e0662e', ideal: rivalIdeal, platform: rivalIdeal, cred: 0.85, flex: 0.25,
@@ -848,26 +861,26 @@ var GM = (function (E) {
     var o = run.offers[k]; if (!o) return null;
     var me = P(run); E.move(me, o.shift, flex(run)); run.money += o.money;
     run.deals.P[o.lobby] = (run.deals.P[o.lobby] || 0) + 1; run.offers.splice(k, 1);
-    var msg = o.name + '의 정치자금 ' + j(o.money, '을') + ' 받고, 대가로 공약을 ' + Math.abs(o.shift * 100).toFixed(0) + '%p ' + (o.shift < 0 ? '낮췄다' : '올렸다') + '.';
+    var msg = o.name + '의 정치자금 ' + j(o.money, '을') + ' 받고, 대가로 공약을 ' + Math.abs(o.shift * 100).toFixed(0) + '%p ' + (o.shift < 0 ? '낮췄습니다' : '올렸습니다') + '.';
     run.elog.unshift({ w: run.week, t: msg }); return msg;
   };
 
   /* ---------- 사건 ---------- */
   G.EVENTS = [
-    { id: 'scandal_rival', w: 2, name: '상대 후보 스캔들', run: function (run) { var r = strongestRival(run); if (r) { r.val -= 0.04; return r.name + '의 측근 비리가 터졌다. 호감도 −0.04.'; } } },
-    { id: 'scandal_you', w: 2, name: '측근 구설', run: function (run) { var g = run.perks.indexOf('crisis') >= 0 ? 0.015 : 0.03; P(run).val -= g; return '당신 캠프 인사의 막말이 보도됐다. 호감도 −' + g.toFixed(3) + '.'; } },
-    { id: 'rain', w: 1, name: '투표일 폭우 예보', run: function (run) { run.st.rain += 0.04; return '투표일에 폭우가 예보됐다. 모두의 투표 비용이 오르고, 투표 의지가 약한 유권자부터 투표를 포기한다.'; } },
-    { id: 'tvdebate', w: 2, name: '방송 토론 초청', run: function (run) { var m = G.CARDS.debate.play(run); return '방송사가 토론회를 열었다. ' + m.replace('토론회가 열렸다. ', ''); } },
-    { id: 'celeb', w: 1, name: '유명인 지지 선언', run: function (run) { P(run).val += 0.025; return '인기 배우가 당신을 지지한다고 선언했다. 호감도 +0.025.'; } },
-    { id: 'ngo', w: 1, name: '시민단체 투표 독려', run: function (run) { run.st.dutyAll += 0.04; return '시민단체가 투표 독려 캠페인을 벌였다. 모두의 투표 의무감 +0.04.'; } },
+    { id: 'scandal_rival', w: 2, name: '상대 후보 스캔들', run: function (run) { var r = strongestRival(run); if (r) { r.val -= 0.04; return who(r) + ' 측근의 비리가 터졌습니다. 호감도 −4.'; } } },
+    { id: 'scandal_you', w: 2, name: '측근 구설', run: function (run) { var g = run.perks.indexOf('crisis') >= 0 ? 0.015 : 0.03; P(run).val -= g; return '내 캠프 인사의 막말이 보도됐습니다. 호감도 ' + pt(-g) + '.'; } },
+    { id: 'rain', w: 1, name: '투표일 폭우 예보', run: function (run) { run.st.rain += 0.04; return '투표일에 폭우가 예보됐습니다. 모든 유권자의 투표 비용이 오르고, 투표 의지가 약한 유권자부터 투표를 포기합니다.'; } },
+    { id: 'tvdebate', w: 2, name: '방송 토론 초청', run: function (run) { var m = G.CARDS.debate.play(run); return '방송사가 토론회를 열었습니다. ' + m.replace('토론회가 열렸습니다. ', ''); } },
+    { id: 'celeb', w: 1, name: '유명인 지지 선언', run: function (run) { P(run).val += 0.025; return '인기 배우가 나를 지지한다고 선언했습니다. 호감도 +2.5.'; } },
+    { id: 'ngo', w: 1, name: '시민단체 투표 독려', run: function (run) { run.st.dutyAll += 0.04; return '시민단체가 투표 독려 캠페인을 벌였습니다. 모든 유권자의 투표 의무감 +4.'; } },
     { id: 'jobs', w: 1, name: '고용 지표 악화', run: function (run) {
       run.econ.med *= 0.96; var ec = E.makeEconomy(run.econ.med, run.econ.sig), before = run.st.ec.medianIdeal; run.st.ec = ec;
-      return '고용 지표가 나빠졌다(임금 −4%). 중위 유권자가 원하는 세율이 ' + pct(before) + '에서 ' + j(pct(ec.medianIdeal), '으로') + ' 바뀌었다.'; } },
-    { id: 'youthwave', w: 1, name: '청년층 관심 급증', run: function (run) { run.st.dutyLow += 0.04; return '청년층의 선거 관심이 커졌다. 저임금 유권자의 투표 의무감 +0.04.'; } },
+      return '고용 지표가 나빠졌습니다(임금 −4%). 중위 유권자가 원하는 세율이 ' + pct(before) + '에서 ' + j(pct(ec.medianIdeal), '으로') + ' 바뀌었습니다.'; } },
+    { id: 'youthwave', w: 1, name: '청년층 관심 급증', run: function (run) { run.st.dutyLow += 0.04; return '청년층의 선거 관심이 커졌습니다. 저임금 유권자의 투표 의무감 +4.'; } },
     { id: 'lobbynews', w: 1, name: '정치자금 보도', run: function (run) {
-      var took = Object.keys(run.deals.P).length > 0; if (took) { P(run).val -= 0.03; return '당신이 받은 로비 자금이 보도됐다. 호감도 −0.03.'; }
-      var d = run.st.cands[1]; if (Object.keys(run.deals.D).length) { d.val -= 0.03; return d.name + '의 로비 자금이 보도됐다. 호감도 −0.03.'; } return '정치자금 의혹 보도가 나왔지만 걸린 후보는 없었다.'; } },
-    { id: 'economist', w: 1, name: '경제학자 공개서한', run: function (run) { run.st.info = clamp(run.st.info + 0.1, 0, 1); return '경제학자들이 "래퍼 곡선의 정점(' + pct(run.st.ec.peak) + ')을 넘는 세율은 모두에게 손해"라는 서한을 냈다. 정보 +0.10.'; } }
+      var took = Object.keys(run.deals.P).length > 0; if (took) { P(run).val -= 0.03; return '내가 받은 로비 자금이 보도됐습니다. 호감도 −3.'; }
+      var d = run.st.cands[1]; if (Object.keys(run.deals.D).length) { d.val -= 0.03; return who(d) + '의 로비 자금이 보도됐습니다. 호감도 −3.'; } return '정치자금 의혹 보도가 나왔지만 걸린 후보는 없었습니다.'; } },
+    { id: 'economist', w: 1, name: '경제학자 공개서한', run: function (run) { run.st.info = clamp(run.st.info + 0.1, 0, 1); return '경제학자들이 "래퍼 곡선의 정점(' + pct(run.st.ec.peak) + ')을 넘는 세율은 모두에게 손해"라는 공개서한을 냈습니다. 정보 수준 +10.'; } }
   ];
   function pct(x) { return (x * 100).toFixed(0) + '%'; }
   G.pct = pct;
@@ -879,17 +892,17 @@ var GM = (function (E) {
     // 다운스형 경쟁자
     E.active(st).filter(function (c) { return c.kind === 'downs'; }).forEach(function (c) {
       var d = E.aiDowns(st, c);
-      if (Math.abs(d) > 1e-9) notes.push(j(c.name, '이') + ' 공약을 ' + j(pct(c.platform), '으로') + ' ' + (d < 0 ? '낮췄다' : '올렸다') + '.');
+      if (Math.abs(d) > 1e-9) notes.push(j(who(c), '이') + ' 공약을 ' + j(pct(c.platform), '으로') + ' ' + (d < 0 ? '낮췄습니다' : '올렸습니다') + '.');
       // 로비 제안 검토: 자금으로 광고를 낼 수 있으면 득표 차가 늘어나는지 본다
       G.makeOffers(run, c.id).forEach(function (o) {
         var save = { p: c.platform, cr: c.cred, v: c.val }, before = E.margin(st, c.id);
         E.move(c, o.shift, c.flex); c.val += E.adGain(c.adCount);
         var after = E.margin(st, c.id);
         c.platform = save.p; c.cred = save.cr; c.val = save.v;
-        if (after > before + 0.001) { E.move(c, o.shift, c.flex); c.money += o.money; run.deals.D[o.lobby] = (run.deals.D[o.lobby] || 0) + 1; notes.push(j(c.name, '이') + ' ' + o.name + '의 자금을 받고 공약을 ' + (o.shift < 0 ? '낮췄다' : '올렸다') + '.'); }
+        if (after > before + 0.001) { E.move(c, o.shift, c.flex); c.money += o.money; run.deals.D[o.lobby] = (run.deals.D[o.lobby] || 0) + 1; notes.push(j(who(c), '이') + ' ' + o.name + '의 자금을 받고 공약을 ' + (o.shift < 0 ? '낮췄습니다' : '올렸습니다') + '.'); }
       });
-      if (c.money >= 3) { c.money -= 3; c.val += E.adGain(c.adCount++); notes.push(j(c.name, '이') + ' TV 광고를 냈다.'); }
-      else { c.mob += 0.03; notes.push(j(c.name, '이') + ' 지지층 집회를 열었다.'); }
+      if (c.money >= 3) { c.money -= 3; c.val += E.adGain(c.adCount++); notes.push(j(who(c), '이') + ' TV 광고를 냈습니다.'); }
+      else { c.mob += 0.03; notes.push(j(who(c), '이') + ' 지지층 집회를 열었습니다.'); }
       c.money += 1;
     });
     // 시민 후보: 2주차가 끝나면 출마를, 3주차가 끝나면 사퇴를 따진다
@@ -897,23 +910,24 @@ var GM = (function (E) {
       if (run.week === 2 && !c.entered && !c.active) {
         var a = E.citizenPayoff(st, c, true), b = E.citizenPayoff(st, c, false);
         c.calc = { enter: a, stay: b };
-        var nm = function (id) { return st.cands.filter(function (x) { return x.id === id; })[0].name; };
+        /* 시민 후보의 속셈을 전하는 문장이라 플레이어를 '나' 대신 '우리 후보'로 부른다 */
+        var nm = function (id) { return id === 'P' ? '우리 후보' : who(st.cands.filter(function (x) { return x.id === id; })[0]); };
         if (a.pay > b.pay) {
           c.active = true; c.entered = true; run.flags.entry = c.id;
-          var why = '나서지 않으면 ' + j(nm(b.winner), '이') + ' 당선되지만 나서면 ' + j(nm(a.winner), '이') + ' 당선된다는 계산이다.';
-          notes.push(c.name + '(' + c.party + ')' + j(c.name, '이').slice(c.name.length) + ' 출마를 선언했다. 신념 세율은 ' + pct(c.ideal) + '. ' + why);
+          var why = '나서지 않으면 ' + j(nm(b.winner), '이') + ' 당선되지만, 나서면 ' + j(nm(a.winner), '이') + ' 당선된다는 계산입니다.';
+          notes.push(c.name + ' 후보(' + c.party + ')가 출마를 선언했습니다. 신념 세율은 ' + pct(c.ideal) + '입니다. ' + why);
         } else {
           var sq = st.rule === 'plurality' && a.squeezed >= 0.03, fl = st.rule === 'runoff' && a.flipped;
           if (sq) run.flags.duverger = true;
           if (fl) run.flags.runoff = true;
-          notes.push(j(c.name, '은') + ' 출마를 접었다. ' + (a.winner !== b.winner ? '나서 봐야 표만 갈라 ' + j(nm(a.winner), '을') + ' 도울 뿐이라는 계산이다.' : '나서도 당선자가 바뀌지 않아 출마 비용만 든다는 계산이다.') +
-            (sq ? ' 단순다수제라 지지자 일부(득표율 ' + pct(a.squeezed) + 'p)도 사표를 피해 큰 후보에게 표를 옮길 것이다.' : '') +
-            (fl ? (a.order[0] === c.id ? ' 나섰다면 1차에서는 1위를 하지만 결선에서 역전당했을 것이다.'
-              : ' 나섰다면 1차 1위 ' + j(nm(a.order[0]), '이') + ' 결선에서 역전당했을 것이다.' + (a.order[2] === c.id ? ' 1차에서 떨어질 자신의 지지자가 결선의 승부를 정하는 셈이다.' : '')) : ''));
+          notes.push(c.name + ' 후보는 출마를 접었습니다. ' + (a.winner !== b.winner ? '나서 봐야 표만 갈라 ' + j(nm(a.winner), '을') + ' 도울 뿐이라는 계산입니다.' : '나서도 당선자가 바뀌지 않아 출마 비용만 든다는 계산입니다.') +
+            (sq ? ' 단순다수제라 지지자 일부(득표율 ' + pct(a.squeezed) + 'p)도 사표를 피해 큰 후보에게 표를 옮길 것으로 봤습니다.' : '') +
+            (fl ? (a.order[0] === c.id ? ' 나섰다면 1차에서는 1위를 하지만 결선에서 역전당했을 것입니다.'
+              : ' 나섰다면 1차 1위인 ' + j(nm(a.order[0]), '이') + ' 결선에서 역전당했을 것입니다.' + (a.order[2] === c.id ? ' 1차에서 떨어질 자기 지지자들이 결선의 승부를 정하는 셈입니다.' : '')) : ''));
         }
       } else if (run.week === 3 && c.active) {
         var s1 = E.citizenPayoff(st, c, true), s0 = E.citizenPayoff(st, c, false);
-        if (s0.pay > s1.pay + 0.005) { c.active = false; c.dropped = true; run.flags.delegation = true; notes.push(j(c.name, '이') + ' 사퇴했다. ' + (s1.winner !== s0.winner ? '표를 갈라 반대편을 돕는 일은 피하겠다는 계산이다.' : '완주해도 당선자가 바뀌지 않아 비용만 든다는 계산이다.')); }
+        if (s0.pay > s1.pay + 0.005) { c.active = false; c.dropped = true; run.flags.delegation = true; notes.push(c.name + ' 후보가 사퇴했습니다. ' + (s1.winner !== s0.winner ? '표를 갈라 반대편을 돕는 일은 피하겠다는 계산입니다.' : '완주해도 당선자가 바뀌지 않아 비용만 든다는 계산입니다.')); }
       }
     });
     // 사건
@@ -1017,14 +1031,14 @@ var GM = (function (E) {
   /* 임기 중 과제: 조직, 후원, 선거제도 개혁 국민투표 */
   G.project = function (run, kind, ruleId, effort) {
     var out = { kind: kind };
-    if (kind === 'org') { run.org += 0.04; out.text = '풀뿌리 조직을 다졌다. 다음 선거부터 지지자의 투표 의지 +0.04.'; }
-    else if (kind === 'fund') { run.money += 3; run.income += 1; out.text = '후원 네트워크를 넓혔다. 자금 +3, 매주 수입 +1.'; }
+    if (kind === 'org') { run.org += 0.04; out.text = '풀뿌리 조직을 다졌습니다. 다음 선거부터 지지자의 투표 의지 +4.'; }
+    else if (kind === 'fund') { run.money += 3; run.income += 1; out.text = '후원 네트워크를 넓혔습니다. 자금 +3, 매주 수입 +1.'; }
     else if (kind === 'reform') {
       effort = Math.min(effort || 0, run.money); run.money -= effort;
       var ref = E.referendum(run.rng, effort / 2 + (run.perks.indexOf('lawyer') >= 0 ? 2.4 : 0));
       out.ref = ref; out.rule = ruleId; out.effort = effort;
-      if (ref.pass) { run.ruleOverride = ruleId; out.text = '국민투표가 가결됐다. 다음 선거는 ' + j(G.RULES[ruleId].name, '으로') + ' 치른다.'; }
-      else { out.text = ref.yes > ref.no + 0.03 ? '찬성이 더 많았지만 투표율이 50%에 못 미쳐 부결됐다.' : '국민투표가 부결됐다.'; if (!ref.pass && ref.cfPass && run.codex.indexOf('quorum') < 0) { run.codex.push('quorum'); out.unlocked = ['quorum']; } }
+      if (ref.pass) { run.ruleOverride = ruleId; out.text = '국민투표가 가결됐습니다. 다음 선거는 ' + j(G.RULES[ruleId].name, '으로') + ' 치릅니다.'; }
+      else { out.text = ref.yes > ref.no + 0.03 ? '찬성이 더 많았지만 투표율이 50%에 못 미쳐 부결됐습니다.' : '국민투표가 부결됐습니다.'; if (!ref.pass && ref.cfPass && run.codex.indexOf('quorum') < 0) { run.codex.push('quorum'); out.unlocked = ['quorum']; } }
     }
     run.projectOut = out;
     return out;
@@ -1082,7 +1096,9 @@ var GM = (function (E) {
   function num(x, d) { return (x < -0.0005 ? '−' : '') + Math.abs(x).toFixed(d == null ? 1 : d); }
   function sgn(x, d) { return (x > 0.0005 ? '+' : x < -0.0005 ? '−' : '±') + Math.abs(x).toFixed(d == null ? 1 : d); }
   function say(t) { live.textContent = t; }
-  var j = G.j;
+  var j = G.j, who = G.who, pt = G.pt;
+  /* 카드·참모 효과 문구의 수치를 굵게 강조한다(하스스톤·슬레이 더 스파이어 방식) */
+  function rich(t) { return esc(t).replace(/([+−]?\d+(?:\.\d+)?(?:%p|%|점)?)/g, '<b class="n">$1</b>'); }
   function cands() { return S.run.st.cands; }
   function byId(id) { return cands().filter(function (c) { return c.id === id; })[0]; }
   function me() { return cands()[0]; }
@@ -1128,12 +1144,12 @@ var GM = (function (E) {
       for (var k = 0; k < 3; k++) en += '<i class="' + (k < run.energy ? 'on' : '') + '"></i>';
       for (var w = 1; w <= run.weeks; w++) wp += '<i class="' + (w < run.week ? 'done' : w === run.week ? 'now' : '') + '"></i>';
       for (var e = 0; e < 3; e++) ep += '<i class="' + (e < run.idx ? 'done' : e === run.idx ? 'now' : '') + '"></i>';
-      h += '<div class="stage"><b>' + esc(run.office.name) + '<span class="epips" title="선거 ' + (run.idx + 1) + ' / 3">' + ep + '</span></b><small>' + G.RULES[run.st.rule].name + ' · 당선 편익 B ' + run.office.B + '</small></div>' +
+      h += '<div class="stage"><b>' + esc(run.office.name) + '<span class="epips" title="선거 ' + (run.idx + 1) + ' / 3">' + ep + '</span></b><small>' + G.RULES[run.st.rule].name + ' · 당선 시 +' + run.office.B + '점</small></div>' +
         '<div class="res week" title="선거운동 주차">' + ico('cal') + '<span><b>' + wk + ' / ' + run.weeks + '주</b><span class="wpips">' + wp + '</span></span></div>' +
         '<div class="res" title="행동력: 카드를 쓰는 데 든다"><span class="energy' + bump('en', run.energy) + '">' + en + '</span><small>행동력</small></div>' +
         '<div class="res money' + bump('m', run.money) + '" title="자금">' + ico('money') + '<span><b>' + run.money + '</b><small>자금</small></span></div>' +
-        '<div class="res cred' + bump('cr', c.cred.toFixed(2)) + '" title="신뢰도">' + ico('trust') + '<span><b>' + c.cred.toFixed(2) + '</b><small>신뢰도</small></span></div>' +
-        '<div class="res val' + bump('v', sgn(c.val, 3)) + '" title="호감도">' + ico('heart') + '<span><b>' + sgn(c.val, 3) + '</b><small>호감도</small></span></div>' +
+        '<div class="res cred' + bump('cr', pt(c.cred)) + '" title="신뢰도(0~100): 유권자가 내 공약을 믿는 정도">' + ico('trust') + '<span><b>' + pt(c.cred) + '</b><small>신뢰도</small></span></div>' +
+        '<div class="res val' + bump('v', pt(c.val, 1)) + '" title="호감도: 정책과 무관한 인기">' + ico('heart') + '<span><b>' + pt(c.val, 1) + '</b><small>호감도</small></span></div>' +
         '<div class="res score' + bump('s', totalScore().toFixed(1)) + '" title="점수">' + ico('trophy') + '<span><b>' + totalScore().toFixed(1) + '</b><small>점수</small></span></div>';
     } else if (run && S.screen !== 'title' && S.screen !== 'chars') {
       h += '<div class="res score">' + ico('trophy') + '<span><b>' + totalScore().toFixed(1) + '</b><small>점수</small></span></div><div class="res">' + ico('appeal') + '<span><b>' + run.codex.length + '</b><small>이번 판 발견</small></span></div>';
@@ -1155,14 +1171,14 @@ var GM = (function (E) {
       '<div class="big-logo">MED<span>IAN</span></div>' +
       '<p class="tagline">중위투표자를 찾아라. 아니면 만들어라.</p>' +
       '<div class="grid3 title-cards" style="margin-bottom:22px">' +
-      '<div class="panel"><h2>' + ico('map') + '무대</h2>메디아 공화국. 쟁점은 소득세율 하나. 시장, 도지사, 대통령까지 세 번의 선거를 치른다.</div>' +
+      '<div class="panel"><h2>' + ico('map') + '무대</h2>가상의 나라 메디아 공화국. 쟁점은 소득세율 하나뿐입니다. 시장, 도지사, 대통령까지 세 번의 선거를 치릅니다.</div>' +
       '<div class="panel"><h2>' + ico('deal') + '상대</h2>공약을 중위 쪽으로 옮기는 직업정치인, 손익을 따져 출마하는 제3후보, 돈으로 공약을 사려는 로비 단체.</div>' +
-      '<div class="panel"><h2>' + ico('trophy') + '목표</h2>점수는 당선 편익에, 실제로 시행된 세율이 내 신념에 얼마나 가까운지를 더해 정한다. 이기는 것만이 답은 아니다.</div>' +
+      '<div class="panel"><h2>' + ico('trophy') + '목표</h2>당선 점수에, 실제로 시행된 세율이 내 신념에 얼마나 가까운지를 더해 점수를 매깁니다. 이기는 것만이 답은 아닙니다.</div>' +
       '</div>' +
       '<div class="row"><button class="btn gold big" id="new">새 게임</button>' +
       '<button class="btn ghost" data-nav="codex">발견 도감 ' + S.seen.length + '/' + G.CODEX.length + '</button><button class="btn ghost" data-nav="help">도움말</button>' +
       '<label class="tiny" style="margin-left:8px">시드 <input id="seed" type="number" min="1" max="999999" value="' + S.seed + '" style="width:90px;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:6px"></label></div>' +
-      '<p class="tiny" style="margin-top:26px">유권자 400명의 세율 선호는 교안의 재분배 모형(노동공급이 내생적인 경우)에서 계산한다. 같은 시드는 같은 판을 만든다.</p></div>';
+      '<p class="tiny" style="margin-top:26px">유권자 400명의 세율 선호는 교안의 재분배 모형(노동공급이 내생적인 경우)으로 계산합니다. 같은 시드를 입력하면 같은 판이 만들어집니다.</p></div>';
     document.getElementById('new').onclick = function () { var v = parseInt(document.getElementById('seed').value, 10); if (v > 0) S.seed = v; go('chars'); };
     document.getElementById('seed').onkeydown = function (e) { if (e.key === 'Enter') document.getElementById('new').click(); };
     app.querySelectorAll('[data-nav]').forEach(function (b) { b.onclick = function () { S.back = 'title'; go(b.dataset.nav); }; });
@@ -1189,13 +1205,13 @@ var GM = (function (E) {
   function renderChars() {
     var diff = { welfare: ['쉬움', 'd1', '★☆☆'], center: ['보통', 'd2', '★★☆'], small: ['어려움', 'd3', '★★★'] };
     var emb = { welfare: ['heart', '#4c9dff'], center: ['scale', '#a78bfa'], small: ['down', '#ffb020'] };
-    app.innerHTML = '<div class="hero"><p class="headline">누구로 출마할까</p><p class="sub">신념 세율은 끝까지 바뀌지 않는다. 공약은 바꿀 수 있지만, 신념에서 멀어질수록 유권자는 덜 믿는다.</p>' +
+    app.innerHTML = '<div class="hero"><p class="headline">어떤 후보로 출마하시겠습니까?</p><p class="sub">신념 세율은 끝까지 바뀌지 않습니다. 공약은 바꿀 수 있지만, 신념에서 멀어질수록 유권자가 덜 믿습니다.</p>' +
       '<div class="grid3" style="margin-top:16px">' + G.CHARS.map(function (c) {
         var pk = G.PERKS[c.perk], cd = G.CARDS[c.card];
         return '<button class="pick" data-char="' + c.id + '"><div class="emblem" style="--ec:' + emb[c.id][1] + '">' + ico(emb[c.id][0]) + '<span class="stars" aria-hidden="true">' + diff[c.id][2] + '</span></div><span class="nm">' + c.name + '</span><span class="diff ' + diff[c.id][1] + '">' + diff[c.id][0] + '</span>' +
           '<div class="small" style="margin-top:4px">신념 세율 <b>' + pct(c.ideal) + '</b></div>' + miniAxis(c.ideal) +
-          '<div class="bl">' + c.blurb + '</div><div class="perk"><b>참모</b> ' + pk.name + ' — <span class="muted">' + pk.text + '</span></div>' +
-          '<div class="perk" style="margin-top:4px"><b>추가 카드</b> ' + cd.name + ' — <span class="muted">' + cd.text + '</span></div></button>';
+          '<div class="bl">' + c.blurb + '</div><div class="perk"><b>시작 참모</b> ' + pk.name + ' — <span class="muted">' + rich(pk.text) + '</span></div>' +
+          '<div class="perk" style="margin-top:4px"><b>전용 카드</b> ' + cd.name + ' — <span class="muted">' + rich(cd.text) + '</span></div></button>';
       }).join('') + '</div></div>';
     app.querySelectorAll('[data-char]').forEach(function (b) {
       b.onclick = function () { S.run = G.newRun(S.seed, b.dataset.char); G.startElection(S.run); go('brief'); };
@@ -1204,22 +1220,22 @@ var GM = (function (E) {
 
   /* ---------- 브리핑 ---------- */
   function kindText(c) {
-    if (c.kind === 'downs') return '다운스형 직업정치인. 오직 당선을 원한다. 득표가 늘어나는 쪽으로 매주 공약을 옮기며, 공약을 바꾸는 데 거리낌이 없다.';
-    if (c.kind === 'citizen') return '신념형 시민 후보. 공약이 곧 신념이다. 2주차가 끝나면 출마가 자신에게 이득인지 계산하고, 3주차가 끝나면 사퇴 여부를 따진다.';
+    if (c.kind === 'downs') return '다운스형 직업정치인. 당선만을 노립니다. 매주 득표가 늘어나는 쪽으로 공약을 거리낌 없이 옮깁니다.';
+    if (c.kind === 'citizen') return '신념형 시민 후보. 공약이 곧 신념입니다. 2주차가 끝나면 출마가 이득인지 따져 보고, 3주차가 끝나면 사퇴할지 다시 따집니다.';
     return '';
   }
   function renderBrief() {
     var run = S.run, st = run.st, c0 = me(), rule = G.RULES[st.rule];
-    var shock = run.shock ? '<div class="callout red"><h3>경제 충격: ' + run.shock.name + '</h3>' + run.shock.text + ' 그 결과 중위 유권자가 원하는 세율이 ' + pct(run.prevMedian, 1) + '에서 <b>' + pct(st.ec.medianIdeal, 1) + '</b>로 바뀌었다(래퍼 곡선의 정점 ' + pct(st.ec.peak, 1) + ').</div>' : '';
+    var shock = run.shock ? '<div class="callout red"><h3>경제 충격: ' + run.shock.name + '</h3>' + run.shock.text + ' 그 결과 중위 유권자가 원하는 세율이 ' + pct(run.prevMedian, 1) + '에서 <b>' + pct(st.ec.medianIdeal, 1) + '</b>로 바뀌었습니다(래퍼 곡선의 정점 ' + pct(st.ec.peak, 1) + ').</div>' : '';
     var list = st.cands.map(function (c) {
-      return '<div class="cand' + (c.id === 'P' ? ' me' : '') + (c.kind === 'citizen' ? ' wait' : '') + '" style="border-top-color:' + color(c.id) + '"><span class="av" style="background:' + color(c.id) + ';box-shadow:0 0 0 3px rgba(0,0,0,.4),0 0 16px ' + color(c.id) + '">' + esc(c.name.charAt(0)) + '</span><b>' + esc(c.name) + '</b> <span class="tiny">' + esc(c.party) + (c.kind === 'citizen' ? ' · 출마 고민 중' : '') + '</span><br>' +
-        (c.id === 'P' ? '신념 ' + pct(c.ideal) + ' · 공약 ' + pct(c.platform) + ' · 신뢰도 ' + c.cred.toFixed(2) + (c.val ? ' · 호감도 ' + sgn(c.val, 3) : '') : '신념 ' + pct(c.ideal) + ' · ' + kindText(c)) + '</div>';
+      return '<div class="cand' + (c.id === 'P' ? ' me' : '') + (c.kind === 'citizen' ? ' wait' : '') + '" style="border-top-color:' + color(c.id) + '"><span class="av" style="background:' + color(c.id) + ';box-shadow:0 0 0 3px rgba(0,0,0,.4),0 0 16px ' + color(c.id) + '">' + esc(c.id === 'P' ? '나' : c.name.charAt(0)) + '</span><b>' + esc(c.name) + '</b> <span class="tiny">' + esc(c.party) + (c.kind === 'citizen' ? ' · 출마 고민 중' : '') + '</span><br>' +
+        (c.id === 'P' ? '신념 ' + pct(c.ideal) + ' · 공약 ' + pct(c.platform) + ' · 신뢰도 ' + pt(c.cred) + (Math.abs(c.val) >= 0.0005 ? ' · 호감도 ' + pt(c.val, 1) : '') : '신념 ' + pct(c.ideal) + ' · ' + kindText(c)) + '</div>';
     }).join('');
     app.innerHTML = '<div class="hero"><p class="tiny">선거 ' + (run.idx + 1) + ' / 3</p><p class="headline">' + esc(run.office.name) + ' 선거</p>' +
-      '<p class="sub">당선 편익 B는 ' + run.office.B + '점이다. 이번 선거는 <b>' + rule.name + '</b>로 치른다. ' + rule.text + '</p>' + shock +
+      '<p class="sub">당선하면 ' + run.office.B + '점(당선 편익 B)을 얻습니다. 이번 선거는 <b>' + rule.name + '</b>로 치릅니다. ' + rule.text + '</p>' + shock +
       '<div class="cands">' + list + '</div>' +
-      '<div class="callout blue"><h3>점수</h3>당선하면 B점을 얻는다. 또 누가 이기든, 실제로 시행되는 세율이 당신의 신념(' + pct(run.ideal) + ')에 가까울수록 정책 점수를 얻는다(최대 10점, 15%p 벗어나면 0점, 더 멀어지면 최대 −5점). 직업정치인은 당선되면 공약을 지키고, 시민 후보는 자기 신념을 시행한다.</div>' +
-      (run.idx === 0 ? '<div class="callout"><h3>처음이라면</h3>지도에서 점 하나가 유권자 한 명이다. 위쪽일수록 임금이 높고, 가로 위치는 그 사람이 원하는 세율이다. 점의 색은 그 유권자가 지금 찍으려는 후보이고, 진하기는 투표할 확률이다. 4주 동안 카드로 판세를 바꾼 뒤 개표한다.</div>' : '') +
+      '<div class="callout blue"><h3>점수</h3>당선하면 ' + run.office.B + '점을 얻습니다. 그리고 누가 이기든 실제로 시행되는 세율이 내 신념(' + pct(run.ideal) + ')에 가까울수록 정책 점수를 얻습니다(최대 10점, 15%p 벗어나면 0점, 더 멀어지면 최대 −5점). 직업정치인은 당선되면 공약을 지키고, 시민 후보는 자기 신념을 시행합니다.</div>' +
+      (run.idx === 0 ? '<div class="callout"><h3>처음이라면</h3>지도의 점 하나가 유권자 한 명입니다. 위쪽일수록 임금이 높고, 가로 위치는 그 사람이 원하는 세율입니다. 점의 색은 그 유권자가 지금 찍으려는 후보, 진하기는 투표할 확률입니다. 4주 동안 카드로 판세를 바꾼 뒤 개표합니다.</div>' : '') +
       '<div class="row" style="margin-top:14px"><button class="btn gold big" id="startc">선거운동 시작</button></div></div>';
     document.getElementById('startc').onclick = function () { run.phase = 'campaign'; S.dealAnim = true; go('game'); };
   }
@@ -1286,7 +1302,7 @@ var GM = (function (E) {
       var i = +t.dataset.i, st = S.run.st, ev = S.lastEval, ec = st.ec;
       var who = ev ? ev.cands[ev.choice[i]] : null;
       tip.innerHTML = '<b>유권자 #' + (i + 1) + '</b><br>임금 ' + ec.w[i].toFixed(2) + ' (하위 ' + Math.round((i + 0.5) / E.N * 100) + '%)' + (ec.w[i] <= 1 / (1 - st.ec.medianIdeal) ? '' : '') +
-        '<br>원하는 세율 <b>' + pct(ec.ideal[i], 1) + '</b>' + (ec.ideal[i] === 0 ? ' — 평균보다 버는 사람은 세금 0%를 원한다' : Math.abs(ec.ideal[i] - ec.peak) < 0.006 ? ' — 래퍼 정점(보조금이 가장 큰 세율)' : '') +
+        '<br>원하는 세율 <b>' + pct(ec.ideal[i], 1) + '</b>' + (ec.ideal[i] === 0 ? ' — 평균보다 많이 벌어 세율 0%를 원합니다' : Math.abs(ec.ideal[i] - ec.peak) < 0.006 ? ' — 래퍼 정점(보조금이 가장 큰 세율)' : '') +
         (who ? '<br>지지: <b style="color:' + color(who.id) + '">' + esc(who.name) + '</b>' + (ev.choice[i] !== ev.sincere[i] ? ' (전략적 투표, 원래 지지: ' + esc(ev.cands[ev.sincere[i]].name) + ')' : '') + '<br>투표할 확률 ' + pct(ev.q[i]) : '');
       tip.style.display = 'block'; tip.style.left = (e.clientX + 14) + 'px'; tip.style.top = (e.clientY + 14) + 'px';
     });
@@ -1306,7 +1322,7 @@ var GM = (function (E) {
     var aft = myShare(c), parts = [];
     var ds = aft.s - base.s; if (Math.abs(ds) >= 0.0005) parts.push('<span class="' + (ds >= 0 ? 'up' : 'down') + '">득표 ' + pp(ds) + '</span>');
     if (Math.abs(aft.turn - base.turn) >= 0.002) parts.push('투표율 ' + pp(aft.turn - base.turn));
-    if (Math.abs(aft.cred - base.cred) >= 0.005) parts.push('신뢰 ' + sgn(aft.cred - base.cred, 2));
+    if (Math.abs(aft.cred - base.cred) >= 0.005) parts.push('신뢰도 ' + pt(aft.cred - base.cred, 1));
     return parts.length ? parts.join(' · ') : '<span class="tiny">지금 득표에는 변화 없음</span>';
   }
   function renderGame() {
@@ -1319,33 +1335,33 @@ var GM = (function (E) {
       return '<div class="pollrow"><span style="color:' + color(c.id) + ';font-weight:800">' + esc(c.name) + '</span><div class="bar"><div style="width:' + Math.min(100, from * 100) + '%;background:' + color(c.id) + '" data-w="' + Math.min(100, (v || 0) * 100) + '"></div></div><b>' + (v != null ? pct(v) : '—') + (d != null && Math.abs(d) >= 0.005 ? '<span class="delta ' + (d > 0 ? 'up' : 'down') + '">' + (d > 0 ? '▲' : '▼') + '</span>' : '') + '</b></div>';
     }).join('');
     var offers = run.offers.map(function (o, k) {
-      return '<div class="offer"><span><b>' + o.name + '</b>: 공약을 ' + Math.abs(o.shift * 100).toFixed(1) + '%p ' + (o.shift < 0 ? '낮추면' : '올리면') + ' 자금 +' + o.money + '<br><span class="tiny">사전 로비: 선거 전에 돈으로 공약을 산다</span></span><button class="btn small" data-offer="' + k + '">수락</button></div>';
-    }).join('') || '<p class="tiny">이번 주에는 제안이 없다. 로비 단체는 당신의 공약이 자기 입장과 너무 멀지도, 너무 가깝지도 않을 때 찾아온다.</p>';
+      return '<div class="offer"><span><b>' + o.name + '</b>: 공약을 ' + Math.abs(o.shift * 100).toFixed(0) + '%p ' + (o.shift < 0 ? '낮추면' : '올리면') + ' 자금 +' + o.money + '<br><span class="tiny">사전 로비: 선거 전에 돈으로 공약을 삽니다</span></span><button class="btn small" data-offer="' + k + '">수락</button></div>';
+    }).join('') || '<p class="tiny">이번 주에는 제안이 없습니다. 로비 단체는 내 공약이 자기 입장과 너무 멀지도, 너무 가깝지도 않을 때 찾아옵니다.</p>';
     var mid = (run.hand.length - 1) / 2;
     var hand = run.hand.map(function (id, k) {
       var cd = G.CARDS[id], ok = G.canPlay(run, k), why = ok ? '' : run.energy < cd.e ? '행동력 부족' : '자금 부족', ct = cat(cd.term);
       var fan = '--r:' + ((k - mid) * 2.2).toFixed(1) + 'deg;--y:' + (Math.pow(k - mid, 2) * 2.2).toFixed(1) + 'px' + (S.dealAnim ? ';animation-delay:' + (k * 70) + 'ms' : '');
       return '<button class="card cat-' + ct + (S.dealAnim ? ' deal' : '') + '" style="' + fan + '" data-card="' + k + '"' + (ok ? '' : ' disabled') + ' aria-label="' + esc(cd.name + ', 행동력 ' + cd.e + (cd.m ? ', 자금 ' + cd.m : '') + ', ' + cd.text) + '"><span class="cost">' + cd.e + '</span>' + (cd.m ? '<span class="money">$' + cd.m + '</span>' : '') +
-        '<span class="art">' + ico(ct) + '</span><span class="nm">' + cd.name + '</span><span class="term">' + cd.term + '</span><span class="tx">' + cd.text + '</span><span class="pv" id="pv' + k + '">' + (why ? '<span class="tiny">' + why + '</span>' : '') + '</span><span class="key" title="단축키">' + (k + 1) + '</span></button>';
+        '<span class="art">' + ico(ct) + '</span><span class="nm">' + cd.name + '</span><span class="term">' + cd.term + '</span><span class="tx">' + rich(cd.text) + '</span><span class="pv" id="pv' + k + '">' + (why ? '<span class="tiny">' + why + '</span>' : '') + '</span><span class="key" title="단축키">' + (k + 1) + '</span></button>';
     }).join('');
-    var log = run.elog.slice(0, 14).map(function (l) { return '<li class="' + (l.ai ? 'ai' : '') + '"><b>' + l.w + '주차</b> ' + esc(l.t) + '</li>'; }).join('') || '<li>카드를 쓰면 여기에 기록된다.</li>';
+    var log = run.elog.slice(0, 14).map(function (l) { return '<li class="' + (l.ai ? 'ai' : '') + '"><b>' + l.w + '주차</b> ' + esc(l.t) + '</li>'; }).join('') || '<li>카드를 쓰면 여기에 기록됩니다.</li>';
     var potential = st.cands.filter(function (c) { return c.kind === 'citizen' && !c.active && !c.entered; });
     app.innerHTML = '<div class="board"><section>' +
       '<div class="panel map" id="map"><div class="maphead"><span class="title">유권자 지도</span><span class="legend">' +
       E.active(st).map(function (c) { return '<span><i style="background:' + color(c.id) + '"></i>' + esc(c.name) + '</span>'; }).join('') +
-      '<span>▲ 공약 ◇ 신념 | 세로선 = 유권자가 예상하는 정책</span><span>△ 전체 중위' + (showEff ? ' ▲ 투표자 중위' : '') + '</span></span></div>' +
+      '<span>▲ 공약 ◇ 신념 · 세로선: 유권자가 예상하는 정책</span><span>△ 전체 중위' + (showEff ? ' ▲ 투표자 중위' : '') + '</span></span></div>' +
       mapSVG(st, ev, { showEff: showEff }) + '<div class="fx" id="fx" aria-hidden="true"></div></div>' +
       '<div class="handbar"><div class="hand" id="hand">' + hand + '</div>' + (function () {
         var left = run.hand.some(function (_, k) { return G.canPlay(run, k); });
-        return '<button class="endbtn' + (left ? '' : ' ready') + '" id="endweek">' + (run.week >= run.weeks ? '투표일로' : '주 마치기') + '<small>' + run.week + ' / ' + run.weeks + '주차 · Enter</small>' + (left ? '<small class="left">쓸 카드 남음 · 행동력 ' + run.energy + '</small>' : '') + '</button>';
+        return '<button class="endbtn' + (left ? '' : ' ready') + '" id="endweek">' + (run.week >= run.weeks ? '투표일로' : '턴 종료') + '<small>' + run.week + ' / ' + run.weeks + '주차 · Enter</small>' + (left ? '<small class="left">행동력 ' + run.energy + ' 남음</small>' : '') + '</button>';
       })() + '</div>' +
       '</section><aside>' +
       '<div class="panel" id="polls"><h2>' + (poll.exact ? '정밀 여론조사' : '여론조사') + ' · ' + (run.pollHist.length - 1 ? (run.pollHist.length - 1) + '주차 끝' : '선거운동 전') + ' ' + (poll.exact ? '(오차 없음)' : '(오차 ±' + Math.round(G.noise(run) * 200) + '%p)') + '</h2>' + pollRows +
       '<div class="kv" style="margin-top:8px"><span>예상 투표율</span><b>' + pct(poll.turnout) + '</b>' + (showEff ? '<span>실제 투표자 중위</span><b>' + pct(poll.effMedian, 1) + '</b>' : '') + '<span>전체 유권자 중위</span><b>' + pct(st.ec.medianIdeal, 1) + '</b></div>' +
-      (st.rule === 'approval' ? '<p class="tiny">승인투표: 막대는 각 후보를 승인한 투표자의 비율이라 합이 100%를 넘는다.</p>' : '') + '</div>' +
-      '<div class="panel" id="mycand"><h2>당신의 캠프</h2><div class="kv"><span>신념 세율</span><b>' + pct(c0.ideal, 1) + '</b><span>공약 세율</span><b>' + pct(c0.platform, 1) + '</b><span>신뢰도</span><b>' + c0.cred.toFixed(2) + '</b><span>유권자가 예상하는 정책</span><b style="color:var(--p)">' + pct(E.perceived(c0), 1) + '</b><span>호감도</span><b>' + sgn(c0.val, 3) + '</b><span>지지자 투표 의지</span><b>+' + c0.mob.toFixed(2) + '</b>' + (run.binding ? '<span>공약 각서</span><b style="color:var(--gold)">서명함</b>' : '') + '</div>' +
-      '<p class="tiny">예상 정책 = 신뢰도 × 공약 + (1 − 신뢰도) × 신념</p></div>' +
-      (potential.length && run.week <= 2 ? '<div class="panel"><h2>출마를 고민하는 시민 후보</h2>' + potential.map(function (c) { return '<p class="small"><b style="color:' + color(c.id) + '">' + esc(c.name) + '</b> (' + esc(c.party) + ', 신념 ' + pct(c.ideal) + ')</p>'; }).join('') + '<p class="tiny">2주차가 끝나면 출마했을 때와 하지 않았을 때의 결과를 비교해 출마 여부를 정한다.</p></div>' : '') +
+      (st.rule === 'approval' ? '<p class="tiny">승인투표에서는 막대가 각 후보를 승인한 투표자의 비율이라 합이 100%를 넘습니다.</p>' : '') + '</div>' +
+      '<div class="panel" id="mycand"><h2>내 캠프</h2><div class="kv"><span>신념 세율</span><b>' + pct(c0.ideal, 1) + '</b><span>공약 세율</span><b>' + pct(c0.platform, 1) + '</b><span>신뢰도</span><b>' + pt(c0.cred) + ' / 100</b><span>유권자가 예상하는 정책</span><b style="color:var(--p)">' + pct(E.perceived(c0), 1) + '</b><span>호감도</span><b>' + pt(c0.val, 1) + '</b><span>지지자 투표 의지</span><b>' + pt(c0.mob, 1) + '</b>' + (run.binding ? '<span>공약 각서</span><b style="color:var(--gold)">서명 완료</b>' : '') + '</div>' +
+      '<p class="tiny">예상 정책은 신뢰도만큼 공약을, 나머지만큼 신념을 섞은 값입니다.</p></div>' +
+      (potential.length && run.week <= 2 ? '<div class="panel"><h2>출마를 고민하는 시민 후보</h2>' + potential.map(function (c) { return '<p class="small"><b style="color:' + color(c.id) + '">' + esc(c.name) + '</b> (' + esc(c.party) + ', 신념 ' + pct(c.ideal) + ')</p>'; }).join('') + '<p class="tiny">2주차가 끝나면 출마했을 때와 하지 않았을 때의 결과를 비교해 출마 여부를 정합니다.</p></div>' : '') +
       '<div class="panel"><h2>로비 제안</h2>' + offers + '</div>' +
       '<div class="panel"><h2>선거 일지</h2><ul class="log">' + log + '</ul></div>' +
       '</aside></div>';
@@ -1412,11 +1428,11 @@ var GM = (function (E) {
       };
       var pips = ''; for (var w = 1; w <= run.weeks; w++) pips += '<i class="' + (w <= m.week ? 'done' : '') + '"></i>';
       h = '<div class="modal" role="dialog" aria-modal="true" aria-labelledby="mtitle"><div class="turnbanner"><span class="wk">' + m.week + '</span><div><small>선거운동 ' + m.week + ' / ' + run.weeks + '주 종료</small><h2 id="mtitle">' + m.week + '주차 보고</h2></div><span class="wpips">' + pips + '</span></div>' +
-        '<ul class="notes">' + (m.notes.length ? m.notes.map(note).join('') : '<li><span class="tag my">소식</span><span>조용한 한 주였다.</span></li>') + '</ul>' +
+        '<ul class="notes">' + (m.notes.length ? m.notes.map(note).join('') : '<li><span class="tag my">소식</span><span>조용한 한 주였습니다.</span></li>') + '</ul>' +
         '<h3 class="muted" style="font-size:13px;margin:12px 0 4px">새 여론조사</h3>' + rows +
-        '<div class="row" style="margin-top:14px"><button class="btn gold" id="mok">' + (run.phase === 'election' ? '투표일: 개표 방송 보기' : (run.week) + '주차 시작') + '</button></div></div>';
+        '<div class="row" style="margin-top:14px"><button class="btn gold" id="mok">' + (run.phase === 'election' ? '개표 방송 보기' : (run.week) + '주차 시작') + '</button></div></div>';
     } else if (m.kind === 'leave') {
-      h = '<div class="modal" role="dialog" aria-modal="true"><h2>처음 화면으로 돌아갈까?</h2><p class="muted">진행 중인 판은 저장되지 않는다. ' + (S.run ? '시드 ' + j(S.run.seed, '을') + ' 입력하면' : '같은 시드를 입력하면') + ' 같은 조건으로 다시 시작할 수 있다.</p><div class="row"><button class="btn" id="mok">처음 화면으로</button><button class="btn ghost" id="mno">계속하기 (Esc)</button></div></div>';
+      h = '<div class="modal" role="dialog" aria-modal="true"><h2>처음 화면으로 돌아가시겠습니까?</h2><p class="muted">진행 중인 판은 저장되지 않습니다. ' + (S.run ? '시드 ' + j(S.run.seed, '을') + ' 입력하면' : '같은 시드를 입력하면') + ' 같은 조건으로 다시 시작할 수 있습니다.</p><div class="row"><button class="btn" id="mok">처음 화면으로</button><button class="btn ghost" id="mno">계속하기 (Esc)</button></div></div>';
     } else if (m.kind === 'summary') {
       h = '<div class="modal"><h2>' + esc(m.title) + '</h2>' + m.html + '<div class="row" style="margin-top:14px"><button class="btn gold" id="mok">' + esc(m.ok) + '</button></div></div>';
     }
@@ -1451,9 +1467,9 @@ var GM = (function (E) {
     };
     var finish = function () {
       var w = res.winnerName, mine = res.won;
-      var bn = document.getElementById('cbanner'); bn.className = 'banner win'; bn.innerHTML = '<span style="color:' + color(res.winner) + '">' + esc(w) + '</span> 당선' + (mine ? '!' : '');
+      var bn = document.getElementById('cbanner'); bn.className = 'banner win'; bn.innerHTML = mine ? '<span style="color:' + color(res.winner) + '">당선 확정!</span>' : '<span style="color:' + color(res.winner) + '">' + esc(w) + ' 후보</span> 당선';
       if (mine) confetti();
-      document.getElementById('cbtn').innerHTML = '<button class="btn gold" id="tores">결과 분석</button>';
+      document.getElementById('cbtn').innerHTML = '<button class="btn gold" id="tores">결과 보기</button>';
       document.getElementById('tores').onclick = function () { ov.style.display = 'none'; ov.innerHTML = ''; go('result'); unlockToasts(res.unlocked); };
       document.getElementById('tores').focus();
     };
@@ -1489,12 +1505,12 @@ var GM = (function (E) {
   /* ---------- 결과 분석 ---------- */
   function why(res) {
     var out = [], run = S.run, w = res.cands.filter(function (c) { return c.id === res.winner; })[0], m = res.cands.filter(function (c) { return c.id === 'P'; })[0];
-    out.push('유권자가 예상한 당선자의 정책은 ' + pct(w.perceived, 1) + '였고, 실제 투표자의 중위는 ' + pct(res.effMedian, 1) + '였다. ' + (Math.abs(res.effMedian - res.popMedian) >= 0.02 ? '전체 유권자의 중위(' + pct(res.popMedian, 1) + ')보다 실제 투표자는 ' + (res.effMedian < res.popMedian ? '낮은' : '높은') + ' 세율 쪽으로 기울어 있었다.' : '전체 유권자의 중위(' + pct(res.popMedian, 1) + ')와 거의 같았다.'));
-    if (m) out.push(Math.abs(m.perceived - m.platform) < 0.0005 ? '유권자는 당신의 공약 ' + pct(m.platform, 1) + '를 그대로 믿었다.' : '당신의 공약은 ' + pct(m.platform, 1) + '였지만, 신뢰도가 ' + j(m.cred.toFixed(2), '이라') + ' 유권자는 ' + pct(m.perceived, 1) + '를 예상했다.');
-    out.push('투표율은 ' + pct(res.turnout) + '였다.' + (res.turnout < 0.55 ? ' 게임에서는 후보들의 정책이 비슷해 보일수록 누가 이겨도 별 차이가 없다고 느껴 기권이 늘어난다(투표의 계산의 B를 단순화해 반영).' : ''));
-    if (res.d.r1.moved >= 0.02) out.push('투표자의 ' + pct(res.d.r1.moved, 1) + '는 원래 지지 후보 대신 당선 가능성이 있는 차선 후보를 찍었다(전략적 투표).');
-    if (res.cw) out.push('모든 유권자가 투표한다고 할 때 일대일 대결에서 모든 후보를 이기는 콩도르세 승자는 ' + esc(j(res.cands.filter(function (c) { return c.id === res.cw; })[0].name, '이었다')) + '.' + (res.cw !== res.winner ? ' 그러나 ' + G.RULES[res.rule].name + '에서는 당선되지 못했다.' : ''));
-    if (res.noWeakest) { var nwName = res.cands.filter(function (c) { return c.id === res.noWeakest.winner; })[0].name, was = esc(j(nwName, '이었다').slice(0, -1)) + '을 것이다.'; out.push(esc(j(res.noWeakest.name, '이')) + (res.noWeakest.winner !== res.winner ? ' 출마하지 않았다면 당선자는 ' + was + ' 후보 한 명의 출마가 승부를 바꾼 것이다(스포일러).' : ' 출마하지 않았더라도 당선자는 그대로 ' + was)); }
+    out.push('유권자가 예상한 당선자의 정책은 ' + pct(w.perceived, 1) + '였고, 실제 투표자의 중위는 ' + pct(res.effMedian, 1) + '였습니다. ' + (Math.abs(res.effMedian - res.popMedian) >= 0.02 ? '실제 투표자는 전체 유권자의 중위(' + pct(res.popMedian, 1) + ')보다 ' + (res.effMedian < res.popMedian ? '낮은' : '높은') + ' 세율 쪽으로 기울어 있었습니다.' : '전체 유권자의 중위(' + pct(res.popMedian, 1) + ')와 거의 같았습니다.'));
+    if (m) out.push(Math.abs(m.perceived - m.platform) < 0.0005 ? '유권자는 내 공약 ' + pct(m.platform, 1) + '를 그대로 믿었습니다.' : '내 공약은 ' + pct(m.platform, 1) + '였지만, 신뢰도가 ' + j(pt(m.cred), '이라') + ' 유권자는 ' + pct(m.perceived, 1) + '를 예상했습니다.');
+    out.push('투표율은 ' + pct(res.turnout) + '였습니다.' + (res.turnout < 0.55 ? ' 이 게임에서는 후보들의 정책이 비슷해 보일수록 누가 이겨도 별 차이가 없다고 느껴 기권이 늘어납니다(투표의 계산의 B를 단순화해 반영).' : ''));
+    if (res.d.r1.moved >= 0.02) out.push('투표자의 ' + pct(res.d.r1.moved, 1) + '는 원래 지지하던 후보 대신 당선 가능성이 있는 차선 후보를 찍었습니다(전략적 투표).');
+    if (res.cw) out.push('모든 유권자가 투표한다고 할 때 일대일 대결에서 모든 후보를 이기는 콩도르세 승자는 ' + esc(j(who(res.cands.filter(function (c) { return c.id === res.cw; })[0]), '이었습니다')) + '.' + (res.cw !== res.winner ? ' 하지만 ' + G.RULES[res.rule].name + '에서는 당선되지 못했습니다.' : ''));
+    if (res.noWeakest) { var nwName = who(res.cands.filter(function (c) { return c.id === res.noWeakest.winner; })[0]), was = esc(j(nwName, '이었다').slice(0, -1)) + '을 것입니다.', nwSelf = res.noWeakest.id === 'P' ? '내가' : esc(j(res.noWeakest.name + ' 후보', '이')); out.push(nwSelf + (res.noWeakest.winner !== res.winner ? ' 출마하지 않았다면 당선자는 ' + was + ' 후보 한 명의 출마가 승부를 바꾼 것입니다(스포일러).' : ' 출마하지 않았더라도 당선자는 그대로 ' + was)); }
     return out;
   }
   function renderResult() {
@@ -1503,11 +1519,11 @@ var GM = (function (E) {
     var rows = Object.keys(d.r1.shares).map(function (id) { var c = res.cands.filter(function (x) { return x.id === id; })[0]; return '<tr><td style="color:' + color(id) + ';font-weight:800">' + esc(c.name) + '</td><td>' + esc(c.party) + '</td><td class="r">' + pct(c.perceived, 1) + '</td><td class="r">' + pct(d.r1.shares[id], 1) + '</td>' + (res.rule === 'approval' ? '<td class="r">' + pct(d.score[id], 1) + '</td>' : '') + (d.r2 ? '<td class="r">' + (d.r2.shares[id] != null ? pct(d.r2.shares[id], 1) : '—') + '</td>' : '') + '</tr>'; }).join('');
     var unl = res.unlocked.map(function (id) { var c = codexName(id); return '<div class="cx"><div class="nm">' + c.name + '<span class="newbadge">새 발견</span></div><div class="md">' + c.model + '</div><div class="eq">' + esc(c.eq) + '</div><div class="tx">' + c.text + '</div></div>'; }).join('');
     app.innerHTML = '<div class="hero" style="max-width:1000px"><div class="result-banner ' + (res.won ? 'win' : 'lose') + '"><span class="kicker">' + esc(res.office.name) + ' · ' + G.RULES[res.rule].name + '</span>' +
-      '<div class="big">' + (res.won ? '당선!' : '낙선') + '</div><p>' + (res.won ? esc(j(res.office.name, '이')) + ' 됐다.' : esc(j(res.winnerName, '이')) + ' 당선됐다.') + '</p></div>' +
+      '<div class="big">' + (res.won ? '당선!' : '낙선') + '</div><p>' + (res.won ? esc(res.office.name) + '에 당선됐습니다.' : esc(res.winnerName) + ' 후보가 당선됐습니다.') + '</p></div>' +
       '<div class="gov"><div><div class="panel"><table class="t"><thead><tr><th>후보</th><th>소속</th><th class="r">예상 정책</th><th class="r">' + (res.rule === 'approval' ? '1지망' : d.r2 ? '1차' : '득표율') + '</th>' + (res.rule === 'approval' ? '<th class="r">승인율</th>' : '') + (d.r2 ? '<th class="r">결선</th>' : '') + '</tr></thead><tbody>' + rows + '</tbody></table></div>' +
-      '<div class="panel"><h2>왜 이렇게 됐나</h2><ul style="margin:0;padding-left:18px">' + why(res).map(function (t) { return '<li style="margin:4px 0">' + t + '</li>'; }).join('') + '</ul></div></div>' +
-      '<div>' + (unl ? '<div class="panel"><h2>이번 선거에서 발견한 것</h2><div class="codex" style="grid-template-columns:1fr">' + unl + '</div></div>' : '<div class="panel"><h2>발견</h2><p class="small muted">새로 발견한 현상은 없다. 도감에 빈칸이 ' + (G.CODEX.length - S.seen.length) + '개 남았다.</p></div>') + '</div></div>' +
-      '<div class="row" style="margin-top:16px"><button class="btn gold" id="next" style="font-size:16px;padding:12px 22px">' + (res.won ? '집무실로: 세율 정하기' : '야당으로 4년 보내기') + '</button></div></div>';
+      '<div class="panel"><h2>선거 분석</h2><ul style="margin:0;padding-left:18px">' + why(res).map(function (t) { return '<li style="margin:4px 0">' + t + '</li>'; }).join('') + '</ul></div></div>' +
+      '<div>' + (unl ? '<div class="panel"><h2>새로 발견한 현상</h2><div class="codex" style="grid-template-columns:1fr">' + unl + '</div></div>' : '<div class="panel"><h2>발견</h2><p class="small muted">새로 발견한 현상이 없습니다. 도감에 빈칸이 ' + (G.CODEX.length - S.seen.length) + '개 남아 있습니다.</p></div>') + '</div></div>' +
+      '<div class="row" style="margin-top:16px"><button class="btn gold" id="next" style="font-size:16px;padding:12px 22px">' + (res.won ? '집무실로 가기' : '야당으로 4년 보내기') + '</button></div></div>';
     document.getElementById('next').onclick = function () { S.govT = res.won ? Math.round(res.myPlatform * 200) / 200 : null; S.expost = null; S.proj = 'org'; S.effort = 0; go('govern'); };
     renderHud();
   }
@@ -1535,13 +1551,13 @@ var GM = (function (E) {
     var rules = Object.keys(G.RULES).filter(function (r) { return r !== run.rules[run.idx + 1]; });
     if (rules.indexOf(S.reformRule) < 0) S.reformRule = rules[0];
     var last = run.idx >= 2;
-    return (last ? '<div class="panel"><h2>임기 중 과제</h2><p class="small muted">마지막 임기다. 더 치를 선거가 없으므로 준비할 과제도 없다. 임기를 마치면 최종 결산으로 넘어간다.</p></div>' : '') +
+    return (last ? '<div class="panel"><h2>임기 중 과제</h2><p class="small muted">마지막 임기입니다. 더 치를 선거가 없으니 준비할 과제도 없습니다. 임기를 마치면 최종 결산으로 넘어갑니다.</p></div>' : '') +
       (last ? '' : '<div class="panel"><h2>임기 중 과제</h2>' +
-      '<button class="opt" data-proj="org" aria-pressed="' + (S.proj === 'org') + '"><b>풀뿌리 조직</b><span>다음 선거부터 지지자의 투표 의지 +0.04. 동원은 실제 투표자의 중위를 당신 쪽으로 옮긴다.</span></button>' +
+      '<button class="opt" data-proj="org" aria-pressed="' + (S.proj === 'org') + '"><b>풀뿌리 조직</b><span>다음 선거부터 지지자의 투표 의지 +4. 지지층이 더 투표하면 실제 투표자의 중위가 내 쪽으로 옮겨 옵니다.</span></button>' +
       '<button class="opt" data-proj="fund" aria-pressed="' + (S.proj === 'fund') + '"><b>후원 네트워크</b><span>자금 +3, 매주 수입 +1.</span></button>' +
-      (last ? '' : '<button class="opt" data-proj="reform" aria-pressed="' + (S.proj === 'reform') + '"><b>선거제도 개혁 국민투표</b><span>다음 선거(' + G.RULES[run.rules[run.idx + 1]].name + ' 예정)의 규칙을 바꾼다. 투표율이 50% 이상이고 찬성이 더 많아야 가결된다.</span></button>') +
+      (last ? '' : '<button class="opt" data-proj="reform" aria-pressed="' + (S.proj === 'reform') + '"><b>선거제도 개혁 국민투표</b><span>다음 선거(' + G.RULES[run.rules[run.idx + 1]].name + ' 예정)의 규칙을 바꿉니다. 투표율이 50% 이상이고 찬성이 반대보다 많아야 가결됩니다.</span></button>') +
       (S.proj === 'reform' && !last ? '<div class="small" style="margin:6px 4px">바꿀 규칙: ' + rules.map(function (r) { return '<button class="chipbtn" data-rule="' + r + '" style="' + (S.reformRule === r ? 'color:var(--text);border-color:var(--gold)' : '') + '">' + G.RULES[r].name + '</button>'; }).join(' ') +
-        '<div style="margin-top:8px">캠페인 자금 <b>' + S.effort + '</b> / ' + run.money + '<input type="range" min="0" max="' + run.money + '" step="1" value="' + S.effort + '" id="effort"></div><p class="tiny">자금 2를 쓸 때마다 찬성 쪽 투표율 +4%p. 반대자는 반대표 대신 기권해 정족수 미달을 노릴 것이다.</p></div>' : '') + '</div>');
+        '<div style="margin-top:8px">캠페인 자금 <b>' + S.effort + '</b> / ' + run.money + '<input type="range" min="0" max="' + run.money + '" step="1" value="' + S.effort + '" id="effort"></div><p class="tiny">자금 2를 쓸 때마다 찬성 쪽 투표율이 4%p 오릅니다. 반대자는 반대표 대신 기권해 정족수 미달을 노립니다.</p></div>' : '') + '</div>');
   }
   function renderGovern() {
     var run = S.run, res = S.res, ec = run.st.ec;
@@ -1551,18 +1567,18 @@ var GM = (function (E) {
       var econ = E.econAt(ec, tImpl), prev = E.econAt(ec, run.statusQuo), better = 0;
       for (var i = 0; i < E.N; i++) if (E.Vt(ec, i, tImpl) > E.Vt(ec, i, run.statusQuo) + 1e-9) better++;
       var gap = Math.abs(tImpl - res.myPlatform), polPts = E.policyPoints(tImpl, run.ideal);
-      var offers = E.LOBBIES.map(function (L) { var o = E.exPost(t, L); if (Math.abs(t - L.ideal) < 0.05) return ''; return '<button class="opt" data-expost="' + L.id + '" aria-pressed="' + (S.expost === L.id) + '"><b>' + L.name + ': 세율을 ' + pct(o.t, 1) + '로 조정 (로비 쪽으로 절반 양보)</b><span>대가로 다음 선거 자금 +' + (o.money + (run.perks.indexOf('lobbyist') >= 0 ? 2 : 0)) + '. 사후 로비에서는 당선자가 교섭력을 쥔다.</span></button>'; }).join('');
-      left = '<div class="panel"><h2>세율을 정한다</h2><div class="row" style="align-items:baseline"><span class="big-logo" style="font-size:44px;letter-spacing:0">' + pct(t, 1) + '</span><span class="muted">공약 ' + pct(res.myPlatform, 1) + ' · 신념 ' + pct(run.ideal, 1) + ' · 현재 ' + pct(run.statusQuo, 1) + '</span></div>' +
+      var offers = E.LOBBIES.map(function (L) { var o = E.exPost(t, L); if (Math.abs(t - L.ideal) < 0.05) return ''; return '<button class="opt" data-expost="' + L.id + '" aria-pressed="' + (S.expost === L.id) + '"><b>' + L.name + ': 세율 ' + pct(o.t, 1) + '로 조정(로비 쪽으로 절반 양보)</b><span>대가로 다음 선거 자금 +' + (o.money + (run.perks.indexOf('lobbyist') >= 0 ? 2 : 0)) + '. 사후 로비에서는 당선자가 교섭력을 쥡니다.</span></button>'; }).join('');
+      left = '<div class="panel"><h2>세율 결정</h2><div class="row" style="align-items:baseline"><span class="big-logo" style="font-size:44px;letter-spacing:0">' + pct(t, 1) + '</span><span class="muted">공약 ' + pct(res.myPlatform, 1) + ' · 신념 ' + pct(run.ideal, 1) + ' · 현재 ' + pct(run.statusQuo, 1) + '</span></div>' +
         '<input type="range" id="taxr" min="0" max="0.65" step="0.005" value="' + t + '" aria-label="세율">' +
         '<div class="row" style="margin:4px 0 2px"><span class="tiny">빠른 설정</span><button class="chipbtn" data-sett="' + res.myPlatform + '">공약대로 ' + pct(res.myPlatform, 1) + '</button><button class="chipbtn" data-sett="' + run.ideal + '">신념대로 ' + pct(run.ideal, 1) + '</button><button class="chipbtn" data-sett="' + run.statusQuo + '">현행 유지 ' + pct(run.statusQuo, 1) + '</button></div>' + lafferSVG(ec, tImpl, res.myPlatform, run.ideal) +
         '<div class="kv" style="margin-top:6px"><span>1인당 보조금 S</span><b>' + econ.S.toFixed(3) + ' (현재 ' + prev.S.toFixed(3) + ')</b><span>고용률</span><b>' + pct(econ.emp, 1) + ' (현재 ' + pct(prev.emp, 1) + ')</b><span>지금보다 나아지는 유권자</span><b>' + pct(better / E.N) + '</b><span>공약과의 차이</span><b style="color:' + (gap >= 0.03 ? 'var(--bad)' : 'var(--text)') + '">' + pp(tImpl - res.myPlatform) + (run.binding && gap > 0.01 ? ' — 공약 각서 위반 −15점' : '') + '</b><span>이번 임기 정책 점수</span><b>' + polPts.toFixed(1) + ' / 10</b><span>당선 편익</span><b>+' + run.office.B + '</b></div>' +
-        '<p class="tiny">공약을 어기면 다음 선거에서 신뢰도와 호감도가 떨어진다. 지금보다 나아지는 유권자가 많으면 현직 프리미엄이 붙는다.</p></div>' +
-        '<div class="panel"><h2>사후 로비 제안</h2>' + (offers || '<p class="tiny">지금 세율이 두 로비 단체의 이상점과 가까워 제안이 없다.</p>') + (S.expost ? '<button class="chipbtn" id="noexpost">사후 로비 거절</button>' : '') + '</div>';
+        '<p class="tiny">공약을 어기면 다음 선거에서 신뢰도와 호감도가 떨어집니다. 지금보다 나아지는 유권자가 많으면 현직 프리미엄이 붙습니다.</p></div>' +
+        '<div class="panel"><h2>사후 로비 제안</h2>' + (offers || '<p class="tiny">지금 세율이 두 로비 단체의 이상점과 가까워 제안이 없습니다.</p>') + (S.expost ? '<button class="chipbtn" id="noexpost">사후 로비 거절</button>' : '') + '</div>';
     } else {
       var w = res.cands.filter(function (c) { return c.id === res.winner; })[0], tW = res.winnerImpl, pts = E.policyPoints(tW, run.ideal);
       var wc = run.st.cands.filter(function (c) { return c.id === res.winner; })[0];
-      left = '<div class="panel"><h2>' + esc(w.name) + '의 임기</h2><p>' + esc(j(w.name, '은')) + ' ' + (wc.kind === 'citizen' ? '시민 후보라서 공약 대신 <b>자기 신념인 ' + pct(tW, 1) + '</b>를 시행한다.' : '직업정치인이라서 <b>공약대로 ' + pct(tW, 1) + '</b>를 시행한다.') + '</p>' + lafferSVG(ec, tW, res.myPlatform, run.ideal) +
-        '<div class="kv"><span>시행 세율</span><b>' + pct(tW, 1) + '</b><span>당신의 신념</span><b>' + pct(run.ideal, 1) + '</b><span>정책 점수</span><b>' + pts.toFixed(1) + ' / 10</b></div><p class="tiny">선거에서 졌어도 시행된 세율이 당신의 신념에 가까우면 점수를 얻는다. 상대의 공약을 당신 쪽으로 끌어당긴 것도 성과다.</p></div>';
+      left = '<div class="panel"><h2>' + esc(w.name) + ' 후보의 임기</h2><p>' + esc(w.name) + ' 후보는 ' + (wc.kind === 'citizen' ? '시민 후보라서 공약 대신 <b>자기 신념인 ' + pct(tW, 1) + '</b>를 시행합니다.' : '직업정치인이라서 <b>공약대로 ' + pct(tW, 1) + '</b>를 시행합니다.') + '</p>' + lafferSVG(ec, tW, res.myPlatform, run.ideal) +
+        '<div class="kv"><span>시행 세율</span><b>' + pct(tW, 1) + '</b><span>내 신념</span><b>' + pct(run.ideal, 1) + '</b><span>정책 점수</span><b>' + pts.toFixed(1) + ' / 10</b></div><p class="tiny">선거에서 졌어도 시행된 세율이 내 신념에 가까우면 점수를 얻습니다. 상대의 공약을 내 쪽으로 끌어온 것도 성과입니다.</p></div>';
     }
     right = projectPanel() + '<div class="row"><button class="btn gold" id="endterm" style="font-size:16px;padding:12px 22px">임기 마치기</button></div>';
     app.innerHTML = '<div class="hero" style="max-width:1100px"><p class="headline">' + (res.won ? esc(res.office.name) + ' 집무실' : '야당의 4년') + '</p><div class="gov"><div>' + left + '</div><div>' + right + '</div></div></div>';
@@ -1587,7 +1603,7 @@ var GM = (function (E) {
     if (pr.ref) {
       var r = pr.ref;
       h += '<div class="callout ' + (pr.ref.pass ? 'blue' : 'red') + '"><h3>국민투표: ' + G.RULES[pr.rule].name + ' 도입</h3>찬성 ' + pct(r.yes, 1) + ' · 반대 ' + pct(r.no, 1) + ' · 투표율 ' + pct(r.T, 1) + ' (정족수 50%). ' +
-        (!r.pass && r.cfPass ? '반대하는 유권자 대부분이 반대표 대신 기권했다. 그들이 반대표를 던졌다면 투표율이 ' + pct(r.cfT, 1) + '로 올라 오히려 <b>가결</b>됐을 것이다. 이것이 정족수 역설이다.' : !r.pass ? '반대자가 모두 투표했더라도 정족수를 채우지 못했을 것이다.' : '반대자는 대부분 기권했지만 찬성표만으로 정족수를 넘겼다.') + '</div>';
+        (!r.pass && r.cfPass ? '반대하는 유권자 대부분이 반대표 대신 기권했습니다. 이들이 반대표를 던졌다면 투표율이 ' + pct(r.cfT, 1) + '로 올라 오히려 <b>가결</b>됐을 것입니다. 이것이 정족수 역설입니다.' : !r.pass ? '반대자가 모두 투표했더라도 정족수를 채우지 못했을 것입니다.' : '반대자는 대부분 기권했지만 찬성표만으로 정족수를 넘겼습니다.') + '</div>';
     }
     if (unl.length) h += '<p class="small" style="color:var(--gold)">새 발견: ' + unl.map(function (id) { return codexName(id).name; }).join(', ') + '</p>';
     unlockToasts(unl);
@@ -1598,10 +1614,10 @@ var GM = (function (E) {
   /* ---------- 드래프트 ---------- */
   function renderDraft() {
     var run = S.run, dr = S.draft;
-    app.innerHTML = '<div class="hero"><p class="headline">다음 선거를 준비한다</p><p class="sub">참모 한 명과 새 카드 한 장을 고른다. 다음은 ' + esc(G.OFFICES[run.idx + 1].name) + ' 선거다.</p>' +
-      '<h3 class="muted">참모</h3><div class="grid3">' + dr.perks.map(function (k) { var p = G.PERKS[k]; return '<button class="pick" data-perk="' + k + '" aria-pressed="' + (S.pick.perk === k) + '" style="' + (S.pick.perk === k ? 'border-color:var(--gold)' : '') + '"><span class="nm" style="font-size:16px">' + p.name + '</span><div class="bl">' + p.text + '</div></button>'; }).join('') + '</div>' +
-      '<h3 class="muted" style="margin-top:16px">카드</h3><div class="hand" style="justify-content:flex-start">' + dr.cards.map(function (id) { var cd = G.CARDS[id], ct = cat(cd.term); return '<button class="card cat-' + ct + '" data-pc="' + id + '" aria-pressed="' + (S.pick.card === id) + '" style="margin:0 6px;' + (S.pick.card === id ? '--y:-10px;border-color:var(--gold);box-shadow:0 0 0 2px var(--gold),0 14px 30px rgba(0,0,0,.5)' : '') + '"><span class="cost">' + cd.e + '</span>' + (cd.m ? '<span class="money">$' + cd.m + '</span>' : '') + '<span class="art">' + ico(ct) + '</span><span class="nm">' + cd.name + '</span><span class="term">' + cd.term + '</span><span class="tx">' + cd.text + '</span></button>'; }).join('') + '</div>' +
-      '<div class="row" style="margin-top:18px"><button class="btn gold" id="godraft"' + (S.pick.perk && S.pick.card ? '' : ' disabled') + '>' + esc(G.OFFICES[run.idx + 1].name) + ' 선거로</button>' + (S.pick.perk && S.pick.card ? '' : '<span class="tiny">참모 한 명과 카드 한 장을 모두 골라야 넘어갈 수 있다.</span>') + '</div></div>';
+    app.innerHTML = '<div class="hero"><p class="headline">다음 선거 준비</p><p class="sub">참모 한 명과 새 카드 한 장을 고르세요. 다음은 ' + esc(G.OFFICES[run.idx + 1].name) + ' 선거입니다.</p>' +
+      '<h3 class="muted">참모</h3><div class="grid3">' + dr.perks.map(function (k) { var p = G.PERKS[k]; return '<button class="pick" data-perk="' + k + '" aria-pressed="' + (S.pick.perk === k) + '" style="' + (S.pick.perk === k ? 'border-color:var(--gold)' : '') + '"><span class="nm" style="font-size:16px">' + p.name + '</span><div class="bl">' + rich(p.text) + '</div></button>'; }).join('') + '</div>' +
+      '<h3 class="muted" style="margin-top:16px">카드</h3><div class="hand" style="justify-content:flex-start">' + dr.cards.map(function (id) { var cd = G.CARDS[id], ct = cat(cd.term); return '<button class="card cat-' + ct + '" data-pc="' + id + '" aria-pressed="' + (S.pick.card === id) + '" style="margin:0 6px;' + (S.pick.card === id ? '--y:-10px;border-color:var(--gold);box-shadow:0 0 0 2px var(--gold),0 14px 30px rgba(0,0,0,.5)' : '') + '"><span class="cost">' + cd.e + '</span>' + (cd.m ? '<span class="money">$' + cd.m + '</span>' : '') + '<span class="art">' + ico(ct) + '</span><span class="nm">' + cd.name + '</span><span class="term">' + cd.term + '</span><span class="tx">' + rich(cd.text) + '</span></button>'; }).join('') + '</div>' +
+      '<div class="row" style="margin-top:18px"><button class="btn gold" id="godraft"' + (S.pick.perk && S.pick.card ? '' : ' disabled') + '>' + esc(G.OFFICES[run.idx + 1].name) + ' 선거로</button>' + (S.pick.perk && S.pick.card ? '' : '<span class="tiny">참모 한 명과 카드 한 장을 모두 골라야 넘어갈 수 있습니다.</span>') + '</div></div>';
     app.querySelectorAll('[data-perk]').forEach(function (b) { b.onclick = function () { S.pick.perk = b.dataset.perk; renderDraft(); }; });
     app.querySelectorAll('[data-pc]').forEach(function (b) { b.onclick = function () { S.pick.card = b.dataset.pc; renderDraft(); }; });
     document.getElementById('godraft').onclick = function () { G.draftPick(run, S.pick.perk, S.pick.card); G.startElection(run); go('brief'); };
@@ -1628,11 +1644,11 @@ var GM = (function (E) {
   /* ---------- 도감·도움말 ---------- */
   function renderCodex() {
     var runC = S.run ? S.run.codex : [];
-    app.innerHTML = '<div class="hero" style="max-width:1100px"><p class="headline">발견 도감 <span class="muted" style="font-size:20px">' + S.seen.length + ' / ' + G.CODEX.length + '</span></p><p class="sub">플레이 중에 실제로 일어난 정치경제 현상만 열린다. 카드마다 교안의 모형과 식이 적혀 있다.</p><div class="cbar" role="img" aria-label="도감 ' + S.seen.length + ' / ' + G.CODEX.length + '"><div style="width:' + (S.seen.length / G.CODEX.length * 100).toFixed(1) + '%"></div></div>' +
+    app.innerHTML = '<div class="hero" style="max-width:1100px"><p class="headline">발견 도감 <span class="muted" style="font-size:20px">' + S.seen.length + ' / ' + G.CODEX.length + '</span></p><p class="sub">플레이 중에 실제로 일어난 정치경제 현상만 열립니다. 항목마다 교안의 모형과 식이 적혀 있습니다.</p><div class="cbar" role="img" aria-label="도감 ' + S.seen.length + ' / ' + G.CODEX.length + '"><div style="width:' + (S.seen.length / G.CODEX.length * 100).toFixed(1) + '%"></div></div>' +
       '<div class="codex" style="margin-top:14px">' + G.CODEX.map(function (c) {
         var open = S.seen.indexOf(c.id) >= 0 || runC.indexOf(c.id) >= 0;
         return open ? '<div class="cx"><div class="nm">' + c.name + '</div><div class="md">' + c.model + '</div><div class="eq">' + esc(c.eq) + '</div><div class="tx">' + c.text + '</div></div>' :
-          '<div class="cx locked"><div class="nm">???</div><div class="md">' + c.model + '</div><div class="tx">아직 발견하지 못했다.</div></div>';
+          '<div class="cx locked"><div class="nm">???</div><div class="md">' + c.model + '</div><div class="tx">아직 발견하지 못했습니다.</div></div>';
       }).join('') + '</div><div class="row" style="margin-top:16px"><button class="btn ghost" id="back">돌아가기</button></div></div>';
     document.getElementById('back').onclick = back;
     renderHud();
@@ -1640,33 +1656,34 @@ var GM = (function (E) {
   function back() { var b = S.back || 'title'; S.back = null; if ((b === 'game' || b === 'result' || b === 'govern' || b === 'draft' || b === 'brief' || b === 'final') && S.run) go(b); else go('title'); }
   function renderHelp() {
     app.innerHTML = '<div class="hero" style="max-width:960px"><p class="headline">도움말</p>' +
-      '<div class="panel"><h2>한 판의 흐름</h2><p class="small">캐릭터를 고르면 시장 → 도지사 → 대통령 선거를 차례로 치른다. 선거마다 4주 동안 매주 카드 5장을 받아 행동력 3 안에서 쓴다. 주를 마치면 상대 후보가 움직이고, 시민 후보가 출마를 따지고, 사건이 터지고, 여론조사가 나온다. 개표 뒤 당선하면 세율을 정하고, 낙선하면 야당으로 4년을 보낸다. 그 뒤 참모 한 명과 카드 한 장을 새로 고른다.</p></div>' +
-      '<div class="panel"><h2>지도 읽는 법</h2><p class="small">점 하나가 유권자 한 명이다. 가로 위치는 그 사람이 원하는 세율, 세로 위치는 임금(위로 갈수록 높음)이다. 임금이 높을수록 낮은 세율을 원해 점들이 오른쪽 아래로 내려가는 곡선을 이룬다. 평균보다 버는 사람은 모두 0%를 원하고, 래퍼 정점의 세율에서는 일하지 않을 만큼 임금이 낮은 사람(임금이 유보임금 1/(1−t) 이하)은 래퍼 정점(보조금이 가장 큰 세율)을 원한다. 아무도 래퍼 정점보다 높은 세율은 원하지 않는다. 점의 색은 지금 찍으려는 후보, 진하기는 투표할 확률이다. 세로 실선은 유권자가 예상하는 각 후보의 정책, 아래 ▲는 공약, ◇는 신념이다.</p></div>' +
-      '<div class="panel"><h2>점수</h2><p class="small">당선하면 B점(시장 8, 도지사 12, 대통령 16). 그리고 누가 이기든 시행된 세율이 당신의 신념에 가까울수록 정책 점수(최대 10점, 15%p 벗어나면 0점, 더 멀면 감점)를 얻는다. 처음 일어난 현상마다 2점. 시민-후보 모형의 보수(당선 편익 − 정책 거리)와 비슷한 구조다.</p></div>' +
+      '<div class="panel"><h2>한 판의 흐름</h2><p class="small">캐릭터를 고르면 시장 → 도지사 → 대통령 선거를 차례로 치릅니다. 선거마다 4주 동안 매주 카드 5장을 받아 행동력 3 안에서 씁니다. 턴을 마치면 상대 후보가 움직이고, 시민 후보가 출마를 따지고, 사건이 일어나고, 여론조사가 나옵니다. 개표 뒤 당선하면 세율을 정하고, 낙선하면 야당으로 4년을 보냅니다. 그다음 참모 한 명과 카드 한 장을 새로 고릅니다.</p></div>' +
+      '<div class="panel"><h2>지도 읽는 법</h2><p class="small">점 하나가 유권자 한 명입니다. 가로 위치는 그 사람이 원하는 세율, 세로 위치는 임금(위로 갈수록 높음)입니다. 임금이 높을수록 낮은 세율을 원하므로 점들은 오른쪽 아래로 내려가는 곡선을 이룹니다. 평균보다 많이 버는 사람은 모두 0%를 원하고, 래퍼 정점의 세율에서 일하지 않을 만큼 임금이 낮은 사람(임금이 유보임금 1/(1−t) 이하)은 래퍼 정점(보조금이 가장 큰 세율)을 원합니다. 래퍼 정점보다 높은 세율을 원하는 사람은 없습니다. 점의 색은 지금 찍으려는 후보, 진하기는 투표할 확률입니다. 세로 실선은 유권자가 예상하는 각 후보의 정책이고, 아래의 ▲는 공약, ◇는 신념입니다.</p></div>' +
+      '<div class="panel"><h2>점수</h2><p class="small">당선하면 당선 편익 B만큼 점수를 얻습니다(시장 8점, 도지사 12점, 대통령 16점). 그리고 누가 이기든 시행된 세율이 내 신념에 가까울수록 정책 점수를 얻습니다(최대 10점, 15%p 벗어나면 0점, 더 멀어지면 감점). 이번 판에서 발견한 현상마다 2점을 더합니다. 시민-후보 모형의 보수(당선 편익 − 정책 거리)와 비슷한 구조입니다.</p></div>' +
       '<div class="panel"><h2>수업 모형과 게임</h2><table class="t"><thead><tr><th>교안</th><th>게임에서</th></tr></thead><tbody>' +
       '<tr><td>재분배의 정치경제(노동공급 내생), 래퍼 곡선, 중위투표자 정리 III</td><td>유권자 400명의 세율 선호, 지도의 곡선, 집권 화면</td></tr>' +
-      '<tr><td>투표의 계산 pB + D ≥ C, 중추적 투표자 모형</td><td>투표 확률(지도 점의 진하기), 동원·투표 지원 카드</td></tr>' +
+      '<tr><td>투표의 계산 pB + D ≥ C, 중추적 투표자 모형</td><td>투표 확률(지도 점의 진하기), 투표 의지·투표 비용 카드</td></tr>' +
       '<tr><td>불확실한 투표자 모형</td><td>정보 수준, 토론회·모호한 화법</td></tr>' +
       '<tr><td>진실한 투표와 전략적 투표</td><td>다수제에서 사표를 피해 차선을 찍는 유권자</td></tr>' +
       '<tr><td>다운스 모형</td><td>공약을 중위로 옮기는 직업정치인</td></tr>' +
       '<tr><td>시민-후보 모형</td><td>출마를 계산하는 제3후보, 당선 후 신념을 시행, 점수 구조</td></tr>' +
       '<tr><td>투표 규칙(다수제·결선·승인), 콩도르세 승자·일관성, 직접민주주의(국민투표), May 정리의 양의 반응성</td><td>선거마다 바뀌는 규칙, 국민투표의 정족수 역설</td></tr>' +
       '<tr><td>사전 로비·사후 로비</td><td>캠페인 중 로비 제안, 집권 후 사후 로비</td></tr></tbody></table></div>' +
-      '<div class="panel"><h2>단축키와 조작</h2><p class="small">1~6 카드 쓰기 · Enter 주 마치기 · Esc 창 닫기 · 카드에 마우스를 올리면 예상 효과가 보인다. 흐리게 보이는 카드는 행동력이나 자금이 부족해 지금 쓸 수 없다.</p><button class="btn ghost small" id="retut">튜토리얼 다시 보기</button></div>' +
-      '<div class="panel"><h2>출처와 AI 사용</h2><p class="small">모형: Antonio Merlo, Political Economy and Policy Analysis (Routledge, 2019)와 강의 교안. 수치는 모두 모형에서 계산한 값이며 실제 국가의 자료가 아니다. 게임 코드와 문구는 Claude(Anthropic)가 작성했다.</p></div>' +
+      '<div class="panel"><h2>단축키와 조작</h2><p class="small">1~6 카드 쓰기 · Enter 턴 종료 · Esc 창 닫기. 카드에 마우스를 올리면 예상 효과가 보입니다. 흐리게 보이는 카드는 행동력이나 자금이 부족해 지금 쓸 수 없습니다.</p><button class="btn ghost small" id="retut">튜토리얼 다시 보기</button></div>' +
+      '<div class="panel"><h2>수치 읽는 법</h2><p class="small">신뢰도는 0~100입니다. 호감도, 투표 의지, 투표 의무감, 정보 수준도 같은 100점 척도로 표시합니다. 세율과 득표율의 변화는 %p(퍼센트포인트)로 적습니다.</p></div>' +
+      '<div class="panel"><h2>출처와 AI 사용</h2><p class="small">모형: Antonio Merlo, Political Economy and Policy Analysis (Routledge, 2019)와 강의 교안. 수치는 모두 모형에서 계산한 값이며 실제 국가의 자료가 아닙니다. 게임 코드와 문구는 Claude(Anthropic)와 함께 만들었습니다.</p></div>' +
       '<div class="row" style="margin-top:12px"><button class="btn ghost" id="back">돌아가기</button></div></div>';
     document.getElementById('back').onclick = back;
-    document.getElementById('retut').onclick = function () { S.tut = false; S.tutStep = -1; save('median_tut', false); pushToast(S.run ? '게임 화면으로 돌아가면 튜토리얼이 시작된다' : '다음 선거운동 화면에서 튜토리얼이 시작된다'); };
+    document.getElementById('retut').onclick = function () { S.tut = false; S.tutStep = -1; save('median_tut', false); pushToast(S.run ? '게임 화면으로 돌아가면 튜토리얼이 시작됩니다' : '다음 선거운동 화면에서 튜토리얼이 시작됩니다'); };
     renderHud();
   }
 
   /* ---------- 튜토리얼 ---------- */
   var TUT = [
-    { el: 'map', t: '유권자 지도', b: '점 하나가 유권자 한 명이다. 가로는 원하는 세율, 세로는 임금. 색은 지금 찍으려는 후보, 진하기는 투표할 확률이다. 점에 마우스를 올려 보자.' },
-    { el: 'mycand', t: '당신의 캠프', b: '공약을 신념에서 멀리 옮길수록 신뢰도가 떨어져, 유권자는 공약과 신념의 중간쯤을 예상한다(파란 세로선).' },
-    { el: 'hand', t: '카드', b: '매주 5장을 받아 행동력 3 안에서 쓴다. 카드에 마우스를 올리면 예상 득표 변화가 보인다. 숫자 키로도 쓸 수 있다. 흐린 카드는 행동력이나 자금이 부족한 것이다.' },
-    { el: 'polls', t: '여론조사', b: '주를 마칠 때마다 새로 나온다. 단순다수제에서는 이 숫자를 보고 사표를 피해 표를 옮기는 유권자가 있다.' },
-    { el: 'endweek', t: '주 마치기', b: '상대 후보가 움직이고, 시민 후보가 출마를 따지고, 사건이 터진다. 4주가 지나면 개표다.' }
+    { el: 'map', t: '유권자 지도', b: '점 하나가 유권자 한 명이에요. 가로는 원하는 세율, 세로는 임금이에요. 색은 지금 찍으려는 후보, 진하기는 투표할 확률이고요. 점에 마우스를 올려 보세요.' },
+    { el: 'mycand', t: '내 캠프', b: '공약을 신념에서 멀리 옮길수록 신뢰도가 떨어져요. 그러면 유권자는 공약과 신념 사이 어딘가를 예상해요(파란 세로선).' },
+    { el: 'hand', t: '카드', b: '매주 5장을 받아 행동력 3 안에서 써요. 카드에 마우스를 올리면 예상 득표 변화가 보이고, 숫자 키로도 쓸 수 있어요. 흐린 카드는 행동력이나 자금이 부족한 카드예요.' },
+    { el: 'polls', t: '여론조사', b: '턴을 마칠 때마다 새로 나와요. 단순다수제에서는 이 숫자를 보고 사표를 피해 표를 옮기는 유권자도 있어요.' },
+    { el: 'endweek', t: '턴 종료', b: '턴을 마치면 상대 후보가 움직이고, 시민 후보가 출마를 따지고, 사건이 일어나요. 4주가 지나면 개표해요.' }
   ];
   function startTutorial() { if (S.tutStep < 0) S.tutStep = 0; showTut(); }
   function showTut() {
